@@ -125,7 +125,7 @@ export default function Home() {
               {result.citations.length > 0 && <ol className="citations">
                 {result.citations.map((citation, index) => (
                   <li key={index}><button type="button" aria-pressed={selected === citation} onClick={() => void openCitation(citation)}>
-                    <span>Página {citation.page}</span><strong>{citation.docTitle}</strong>
+                    <span>{index + 1}. P&aacute;gina {citation.page}{selected === citation ? " | Lendo" : ""}</span><strong>{citation.docTitle}</strong><span className="citation-preview">{citation.snippet}</span>
                   </button></li>
                 ))}
               </ol>}
