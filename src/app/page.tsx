@@ -143,7 +143,7 @@ export default function Home() {
               {pageError && <p role="alert">{pageError}</p>}
               {!page && !pageError && <p role="status">Carregando página…</p>}
               {page && <Highlight text={page.text} snippet={selected.snippet} />}
-              <a className="back-to-answer" href="#resposta">Voltar ? resposta</a>
+              <a className="back-to-answer" href="#resposta">Voltar &agrave; resposta</a>
             </>}
           </div>
         </aside>
