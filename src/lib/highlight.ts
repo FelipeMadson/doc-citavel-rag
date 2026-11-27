@@ -7,6 +7,21 @@ export function normalize(value: string): string {
     .trim();
 }
 
+/** Limpa recortes do PDF para exibição, preservando a citação original usada no leitor. */
+export function formatExcerpt(snippet: string): string {
+  const excerpt = normalize(snippet).replace(/^\d{1,3}\.\s+(?=\p{L})/u, "");
+  const endings = excerpt.matchAll(/[.!?](?=\s|$)/g);
+  let end = 0;
+  for (const match of endings) {
+    const boundary = match.index + 1;
+    if (/(?:\b(?:art|arts|inc|al|p|pp|n|ex)\.|\d\.)$/iu.test(excerpt.slice(0, boundary))) continue;
+    end = boundary;
+    // O extrator pode anexar um fragmento numerado do parágrafo ou da seção seguinte.
+    if (/^\s+\d{1,3}(?:\.\s|\s+(?:da|do|das|dos)\b)/iu.test(excerpt.slice(end))) break;
+  }
+  return end ? excerpt.slice(0, end) : excerpt;
+}
+
 export interface Split {
   before: string;
   match: string;

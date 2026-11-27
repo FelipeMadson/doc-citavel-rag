@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { normalize, splitAnswer, splitHighlight } from "../src/lib/highlight";
+import { formatExcerpt, normalize, splitAnswer, splitHighlight } from "../src/lib/highlight";
+
+describe("formatExcerpt", () => {
+  it("remove o número inicial e corta o fragmento numerado anexado pelo PDF", () => {
+    expect(formatExcerpt("77. O encarregado deve atuar com eficiência. 42 da LGPD. 6. 2 Atribuições do encarregado. 78. De acordo com o § 2º do art.")).toBe(
+      "O encarregado deve atuar com eficiência.",
+    );
+  });
+
+  it("preserva referências legais no meio da frase e corta a frase incompleta", () => {
+    expect(formatExcerpt("O art. 42 da LGPD disciplina a responsabilidade. O § 2º do art.")).toBe(
+      "O art. 42 da LGPD disciplina a responsabilidade.",
+    );
+  });
+
+  it("mantém frases completas e preserva um trecho curto sem pontuação", () => {
+    expect(formatExcerpt("76. O controlador decide sobre o tratamento. O operador segue as instruções.")).toBe(
+      "O controlador decide sobre o tratamento. O operador segue as instruções.",
+    );
+    expect(formatExcerpt("73. Trecho curto sem pontuação")).toBe("Trecho curto sem pontuação");
+  });
+});
 
 describe("splitHighlight", () => {
   it("casa o trecho ignorando quebras de linha e espaços duplos", () => {

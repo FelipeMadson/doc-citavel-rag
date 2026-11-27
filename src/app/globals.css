@@ -47,22 +47,23 @@ label { display: block; margin: 0 4px 7px; color: var(--text); font-size: .8125r
 textarea { display: block; width: 100%; resize: vertical; min-height: 52px; padding: 5px 4px; border: 0; color: var(--text); background: transparent; }
 textarea::placeholder { color: var(--muted); }
 textarea:focus-visible { outline: none; }
-.form-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .primary, .secondary, .close-reader { min-height: 44px; padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; font-size: .8125rem; font-weight: 750; }
 .primary { background: var(--amber); color: var(--ink); transition: background 180ms var(--ease), transform 180ms var(--ease); }
 .primary span { display: inline-block; margin-left: 8px; transition: transform 180ms var(--ease); }
 .primary:not(:disabled):hover { background: #ffe37e; transform: translateY(-2px); }
 .primary:not(:disabled):hover span { transform: translate(2px, -2px); }
-.primary:disabled { background: #343027; color: #e4d6ae; cursor: default; }
+.primary:disabled { cursor: default; }
+.form-hint { align-self: center; margin: 0 auto 0 4px; color: var(--muted); font-size: .75rem; }
 .secondary { background: var(--raised); color: var(--text); border-color: #55555e; }
 .section-label { margin: 0; color: var(--muted); font: 600 .75rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.examples .section-label { width: 100%; }
-.example { min-height: 36px; padding: 5px 10px; border-radius: 100px; text-align: left; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: .75rem; }
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.examples .section-label { grid-column: 1 / -1; }
+.example { min-height: 44px; padding: 6px 8px; border-radius: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: .75rem; }
 .example span { color: var(--link); }
 .example:hover { border-color: var(--blue); }
 .hero-art { position: relative; isolation: isolate; aspect-ratio: 4 / 3; }
-.hero-art::before { content: ""; position: absolute; inset: -12% -3%; z-index: -2; background: radial-gradient(ellipse at 38% 47%, rgb(255 210 63 / 9%), transparent 58%), radial-gradient(ellipse at 73% 65%, rgb(91 140 255 / 11%), transparent 56%); }
+.hero-art::before { content: ""; position: absolute; inset: -12% -3%; z-index: -2; pointer-events: none; background: radial-gradient(ellipse 32% 38% at 36% 46%, rgb(255 210 63 / 11%), transparent), radial-gradient(ellipse 42% 40% at 57% 56%, rgb(91 140 255 / 13%), transparent); }
 .art-grid { position: absolute; inset: 2%; z-index: -1; background-image: radial-gradient(rgb(255 255 255 / 21%) .7px, transparent .8px); background-size: 13px 13px; mask-image: radial-gradient(ellipse, #000 38%, transparent 75%); }
 .art-sheet { position: absolute; width: 47%; aspect-ratio: .79; padding: 7%; display: flex; flex-direction: column; gap: 4%; border: 1px solid #d5d2cc; border-radius: 7px; background: var(--paper); color: var(--ink); box-shadow: 0 16px 38px #0006; }
 .sheet-0 { top: 8%; left: 13%; transform: rotate(-16deg); background: #c8c8ce; }
@@ -123,6 +124,8 @@ blockquote, .answer { margin: 0; font: 400 1.25rem/1.45 var(--display); overflow
 .reader { min-width: 0; padding: 12px 20px 4px; border-radius: 12px; border: 1px solid #d8d2c6; border-top: 3px solid var(--amber); color: var(--ink); background: var(--paper); color-scheme: light; }
 .reader a { color: #174baa; }
 .reader .section-label { color: #505057; }
+/* O título recebe foco ao abrir a fonte. Os controles mantêm o indicador de teclado. */
+#reader-title:focus { outline: none; }
 .reader-head, .reader-document, .reader-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reader-document { padding: 8px 0 12px; }
 .reader h3 { margin: 0; font: 600 1.35rem/1.07 var(--display); }
@@ -149,6 +152,7 @@ mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 1
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -80% 0; } }
 @keyframes ink { to { background-size: 100% 100%; } }
 @media (min-width: 860px) {
+  .intro-grid { min-height: min(760px, calc(100svh - 224px)); }
   .desk-reading { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
   .reader { position: sticky; top: 16px; }
 }

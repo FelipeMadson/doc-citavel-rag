@@ -5,7 +5,7 @@ import { LazyMotion, MotionConfig, useDragControls, useReducedMotion } from "mot
 import * as m from "motion/react-m";
 import { EvidenceStack } from "@/components/evidence-stack";
 import type { AskResult, Citation } from "@/lib/answer";
-import { splitAnswer, splitHighlight } from "@/lib/highlight";
+import { formatExcerpt, splitAnswer, splitHighlight } from "@/lib/highlight";
 
 type Document = { id: string; title: string; sourceUrl: string; pageCount: number };
 type Page = { docTitle: string; page: number; text: string };
@@ -18,9 +18,9 @@ const shortTitles: Record<string, string> = {
 
 const loadMotion = () => import("@/components/motion-features").then(({ default: features }) => features);
 const examples = [
-  "O que é controladoria conjunta?",
-  "Como devem ser feitas as cópias de segurança (backup)?",
-  "Como funciona a reabertura de matrícula?",
+  { label: "Controladoria conjunta", question: "O que é controladoria conjunta?" },
+  { label: "Cópias de segurança", question: "Como devem ser feitas as cópias de segurança (backup)?" },
+  { label: "Reabertura de matrícula", question: "Como funciona a reabertura de matrícula?" },
 ];
 
 async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
@@ -236,8 +236,9 @@ export default function Home() {
           <p>Pergunte aos documentos públicos e abra a página de cada citação para conferir o trecho original.</p>
           <form className="query-form" onSubmit={ask}>
             <label htmlFor="question">Sua pergunta</label>
-            <textarea id="question" rows={2} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" />
+            <textarea id="question" rows={2} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" aria-describedby={question.trim().length < 3 ? "question-hint" : undefined} />
             <div className="form-actions">
+              {question.trim().length < 3 && <p className="form-hint" id="question-hint">Digite sua pergunta.</p>}
               <button className="primary" type="submit" disabled={busy || question.trim().length < 3}>
                 {busy ? "Consultando…" : "Consultar documentos"} <span aria-hidden="true">↗</span>
               </button>
@@ -245,7 +246,7 @@ export default function Home() {
           </form>
           <div className="examples" role="group" aria-label="Perguntas de exemplo">
             <span className="section-label">Perguntas de exemplo</span>
-            {examples.map((example) => <button type="button" className="example" key={example} onClick={() => { setQuestion(example); document.getElementById("question")?.focus(); }}><span aria-hidden="true">↳</span> {example}</button>)}
+            {examples.map(({ label, question }) => <button type="button" className="example" key={question} onClick={() => { setQuestion(question); document.getElementById("question")?.focus(); }}><span aria-hidden="true">↳</span> {label}</button>)}
           </div>
         </section>
         <EvidenceStack titles={Object.values(shortTitles)} reduced={reduced} />
@@ -289,7 +290,7 @@ export default function Home() {
             {extractive ? <ol className="passages">
               {citations.map((citation, index) => (
                 <m.li key={index} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: reduced ? 0 : index * 0.055 }}>
-                  <blockquote>{citation.snippet}</blockquote>
+                  <blockquote>{formatExcerpt(citation.snippet)}</blockquote>
                   {citationMarker(citation, index)}
                 </m.li>
               ))}
