@@ -2,6 +2,12 @@
 
 Perguntas sobre documentos públicos em português, com trechos citados por página. A busca combina texto completo e similaridade vetorial. Quando a evidência fica abaixo do limiar, a API retorna uma recusa.
 
+## Interface
+
+Captura da build de produção (`next start`): citação 1 aberta no leitor da fonte, com o trecho destacado.
+
+![Citação aberta no leitor da fonte](docs/screenshot-release.png)
+
 ## Rodar localmente
 
 Use Node.js e PostgreSQL com a extensão `vector` (pgvector). Crie um banco, copie `.env.example` para `.env` e ajuste `DATABASE_URL`.

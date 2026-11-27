@@ -116,7 +116,7 @@ export default function Home() {
             <summary>Perguntas de exemplo</summary>
             {examples.map((example) => <button type="button" key={example} onClick={() => { setQuestion(example); document.getElementById("question")?.focus(); }}>{example}</button>)}
           </details>
-          <section id="resposta" className="result" aria-label="Resultado" aria-live="polite">
+          <section id="resposta" tabIndex={-1} className="result" aria-label="Resultado" aria-live="polite">
             {busy && <p role="status">Buscando nos documentos…</p>}
             {error && <p role="alert">{error}</p>}
             {result && <>
@@ -143,7 +143,7 @@ export default function Home() {
               {pageError && <p role="alert">{pageError}</p>}
               {!page && !pageError && <p role="status">Carregando página…</p>}
               {page && <Highlight text={page.text} snippet={selected.snippet} />}
-              <a className="back-to-answer" href="#resposta">Voltar &agrave; resposta</a>
+              <a className="back-to-answer" href="#resposta" onClick={() => document.getElementById("resposta")?.focus()}>Voltar &agrave; resposta</a>
             </>}
           </div>
         </aside>
