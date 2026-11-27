@@ -18,11 +18,13 @@ A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
 
 No modo extrativo, os trechos vêm com marcadores numerados. Na consulta “O que é controladoria conjunta?”, o marcador [1] abre a página 14 de 26 e destaca a passagem no contexto.
 
-![Trechos encontrados e leitor da fonte com a página 14 destacada](docs/screenshot-release.png)
+![Trechos encontrados e leitor da fonte com a página 23 destacada](docs/screenshot-release.png)
 
 <img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho citado destacado" width="320">
 
 Capturas da aplicação local com o banco real. [Tela inicial no celular](docs/inicio-mobile.png) · Versão anterior [desktop](docs/antes-desktop.png) e [celular](docs/antes-mobile.png).
+
+![Demonstração da consulta, abertura de uma citação e destaque do trecho no leitor](docs/demo.gif)
 
 ## Rodar localmente
 
