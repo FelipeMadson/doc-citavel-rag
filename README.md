@@ -12,11 +12,17 @@ Responde a perguntas sobre LGPD e regras acadêmicas do IFB com citações por p
 
 ## Interface
 
-Capturas da build de produção (`next start`) com o banco real, para a pergunta "O que faz o encarregado na LGPD?": citação 1 aberta no leitor, com o trecho destacado (desktop e gaveta mobile).
+A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
 
-![Citação aberta no leitor da fonte](docs/screenshot-release.png)
+![Tela inicial com a consulta e o catálogo de fontes](docs/inicio-desktop.png)
 
-<img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho destacado" width="320">
+No modo extrativo, os trechos vêm com marcadores numerados. Na consulta “O que é controladoria conjunta?”, o marcador [1] abre a página 14 de 26 e destaca a passagem no contexto.
+
+![Trechos encontrados e leitor da fonte com a página 14 destacada](docs/screenshot-release.png)
+
+<img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho citado destacado" width="320">
+
+Capturas da aplicação local com o banco real. [Tela inicial no celular](docs/inicio-mobile.png) · Versão anterior [desktop](docs/antes-desktop.png) e [celular](docs/antes-mobile.png).
 
 ## Rodar localmente
 

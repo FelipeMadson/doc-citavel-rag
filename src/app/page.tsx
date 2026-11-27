@@ -7,6 +7,12 @@ import { splitAnswer, splitHighlight } from "@/lib/highlight";
 type Document = { id: string; title: string; sourceUrl: string; pageCount: number };
 type Page = { docTitle: string; page: number; text: string };
 
+const shortTitles: Record<string, string> = {
+  "lgpd-agentes-tratamento": "Agentes de tratamento e encarregado",
+  "anpd-seguranca-atpp": "Segurança da informação para pequenos agentes",
+  "ifb-odp-graduacao": "Regulamento de graduação",
+};
+
 const examples = [
   "O que é controladoria conjunta?",
   "Como devem ser feitas as cópias de segurança (backup)?",
@@ -22,31 +28,40 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
 
 function Highlight({ text, snippet }: { text: string; snippet: string }) {
   const mark = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const split = splitHighlight(text, snippet);
 
   useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    mark.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    const pane = scroll.current;
+    const highlight = mark.current;
+    if (!pane || !highlight) return;
+    const center = () => {
+      const box = highlight.getBoundingClientRect();
+      pane.scrollTop += box.top - pane.getBoundingClientRect().top
+        + (box.height - pane.clientHeight) / 2;
+    };
+    const resize = new ResizeObserver(center);
+    center();
+    resize.observe(pane);
+    resize.observe(highlight.parentElement!);
+    return () => resize.disconnect();
   }, [text, snippet]);
 
-  if (!split) {
-    return (
-      <>
-        <p className="notice-inline">Não localizei o trecho exato nesta página; leia o texto completo abaixo.</p>
-        <p className="page-text" tabIndex={0}>{text}</p>
-      </>
-    );
-  }
   return (
-    <p className="page-text" tabIndex={0}>
-      {split.before}<mark ref={mark}>{split.match}</mark>{split.after}
-    </p>
+    <div className="page-window">
+      <div className="page-scroll" ref={scroll} tabIndex={0} role="region" aria-label="Texto da página">
+        {!split && <p className="notice-inline">Não localizei o trecho exato nesta página.</p>}
+        <p className="page-text">
+          {split ? <>{split.before}<mark ref={mark}>{split.match}</mark>{split.after}</> : text}
+        </p>
+      </div>
+    </div>
   );
 }
 
 export default function Home() {
   const [question, setQuestion] = useState("");
-  const [documents, setDocuments] = useState<Document[]>([]);
+  const [documents, setDocuments] = useState<Document[]>();
   const [catalogError, setCatalogError] = useState(false);
   const [result, setResult] = useState<AskResult>();
   const [error, setError] = useState("");
@@ -56,7 +71,7 @@ export default function Home() {
   const [page, setPage] = useState<Page>();
   const [pageError, setPageError] = useState("");
   const pageRequest = useRef<AbortController | null>(null);
-  const citationButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const citationTrigger = useRef<HTMLButtonElement | null>(null);
   const lastQuestion = useRef("");
 
   useEffect(() => {
@@ -86,6 +101,12 @@ export default function Home() {
     setDrawer(false);
     setPage(undefined);
     lastQuestion.current = text;
+    requestAnimationFrame(() => {
+      const response = document.getElementById("resposta");
+      if (response && response.getBoundingClientRect().top > window.innerHeight - 200) {
+        response.scrollIntoView({ block: "start" });
+      }
+    });
     try {
       setResult(await readJson<AskResult>("/api/ask", {
         method: "POST",
@@ -105,7 +126,8 @@ export default function Home() {
     void run(question);
   }
 
-  async function openCitation(citation: Citation) {
+  async function openCitation(citation: Citation, trigger: HTMLButtonElement) {
+    citationTrigger.current = trigger;
     pageRequest.current?.abort();
     const controller = new AbortController();
     pageRequest.current = controller;
@@ -124,8 +146,15 @@ export default function Home() {
 
   function closeReader() {
     setDrawer(false);
-    const index = result?.citations.findIndex((item) => item === selected) ?? -1;
-    citationButtons.current[index]?.focus();
+    citationTrigger.current?.focus();
+  }
+
+  function citationMarker(citation: Citation, index: number) {
+    return (
+      <button type="button" className="chip" aria-label={"Abrir citação " + (index + 1) + ", página " + citation.page} aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
+        [{index + 1}]
+      </button>
+    );
   }
 
   function renderAnswer(result: AskResult) {
@@ -135,91 +164,129 @@ export default function Home() {
         (c) => c.page === part.page && (!part.title || c.docTitle.includes(part.title) || part.title.includes(c.docTitle)),
       );
       if (index < 0) return <span key={key} className="chip-missing">[p. {part.page}]</span>;
-      return (
-        <button type="button" key={key} className="chip" aria-label={`Abrir citação ${index + 1}, página ${part.page}`} onClick={() => void openCitation(result.citations[index]!)}>
-          [{index + 1}]
-        </button>
-      );
+      return <span key={key}>{citationMarker(result.citations[index]!, index)}</span>;
     });
   }
 
-  const source = documents.find(({ id }) => id === selected?.docId);
+  const source = documents?.find(({ id }) => id === selected?.docId);
+  const citations = result?.citations ?? [];
+  const groups = Map.groupBy(citations, ({ docId }) => docId);
+  // O formato extrativo já contém exatamente os trechos das citações.
+  const extractive = citations.length > 0 && result?.answer === citations
+    .map(({ snippet, docTitle, page }) => snippet + " [" + docTitle + ", p. " + page + "]")
+    .join("\n\n");
 
   return (
     <main className="workspace">
-      <a className="skip" href="#consulta">Pular para a consulta</a>
-      <header className="masthead"><span className="wordmark">Doc Citável</span><a className="link-block" href="#fontes">Fontes indexadas</a></header>
-      <section className="intro">
-        <h1>Encontre a página certa.</h1>
-        <p>Consulte guias da ANPD e o regulamento de graduação do IFB. Abra as citações para conferir a fonte.</p>
-      </section>
-      <div className="desk">
-        <section id="consulta" aria-label="Consulta">
+      <a className="skip" href="#question">Pular para a consulta</a>
+      <header className="masthead">
+        <span className="wordmark"><span className="wordmark-icon" aria-hidden="true">[ ]</span> Doc Citável</span>
+        <a className="link-block" href="#fontes">Fontes indexadas <span aria-hidden="true">↓</span></a>
+      </header>
+      <div className="intro-grid">
+        <section id="consulta" className="intro" aria-labelledby="intro-title">
+          <h1 id="intro-title">Encontre a<br />página certa.</h1>
+          <p>Pergunte sobre os PDFs e confira o trecho original na página citada.</p>
           <form onSubmit={ask}>
             <label htmlFor="question">Sua pergunta</label>
-            <textarea id="question" rows={3} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" />
-            <button className="primary" type="submit" disabled={busy || question.trim().length < 3}>Consultar documentos</button>
+            <textarea id="question" rows={2} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" />
+            <div className="form-actions">
+              <button className="primary" type="submit" disabled={busy || question.trim().length < 3}>
+                {busy ? "Consultando…" : "Consultar documentos"} <span aria-hidden="true">↗</span>
+              </button>
+            </div>
           </form>
           <div className="examples" role="group" aria-label="Perguntas de exemplo">
-            {examples.map((example) => <button type="button" className="pill" key={example} onClick={() => { setQuestion(example); document.getElementById("question")?.focus(); }}>{example}</button>)}
+            <span className="section-label">Experimente</span>
+            {examples.map((example) => <button type="button" className="example" key={example} onClick={() => { setQuestion(example); document.getElementById("question")?.focus(); }}><span aria-hidden="true">↳</span> {example}</button>)}
           </div>
-          <section id="resposta" tabIndex={-1} className="result" aria-label="Resultado" aria-live="polite">
-            {busy && <div role="status" className="skeleton"><span className="sr-only">Buscando nos documentos…</span><i /><i /><i /></div>}
-            {error && (
-              <div role="alert" className="notice error">
-                <p>{error}</p>
-                <button type="button" className="secondary" onClick={() => void run(lastQuestion.current)}>Tentar novamente</button>
-              </div>
-            )}
-            {result && !result.grounded && (
-              <div className="notice refusal">
-                <h2>Não encontrei isso nos documentos</h2>
-                <p>A busca cobre apenas três PDFs: dois guias da ANPD e o regulamento de graduação do IFB. Tente reformular com termos desses textos, como controlador, encarregado, backup ou matrícula.</p>
-              </div>
-            )}
-            {result?.grounded && <>
-              <h2>Resposta</h2>
-              <p className="answer">{renderAnswer(result)}</p>
-              {result.citations.length > 0 && <ol className="citations">
-                {result.citations.map((citation, index) => (
-                  <li key={index}><button type="button" ref={(node) => { citationButtons.current[index] = node; }} aria-pressed={selected === citation} onClick={() => void openCitation(citation)}>
-                    <span className="cite-meta"><span className="mono">{index + 1}</span> Página <span className="mono">{citation.page}</span>{selected === citation ? " | Lendo" : ""}</span><strong>{citation.docTitle}</strong><span className="citation-preview">{citation.snippet}</span>
-                  </button></li>
-                ))}
-              </ol>}
-            </>}
-          </section>
         </section>
-        <aside className={`reader${selected && drawer ? " reader-open" : ""}`} aria-labelledby="reader-title">
+        <section id="fontes" className="sources" aria-labelledby="sources-title">
+          <div className="sources-head">
+            <h2 id="sources-title">Fontes indexadas</h2>
+            {documents && <span className="mono">{documents.length} PDFs</span>}
+          </div>
+          {catalogError && <p role="alert">Não foi possível carregar as fontes.</p>}
+          {!catalogError && !documents && <p role="status">Carregando fontes…</p>}
+          {documents?.length === 0 && <p>Nenhum documento indexado.</p>}
+          {documents && documents.length > 0 && <ul>{documents.map((item) => (
+            <li key={item.id}>
+              <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" title={item.title}>
+                <span className="source-meta mono">{item.pageCount} páginas</span>
+                <span>{shortTitles[item.id] ?? item.title}</span>
+                <span className="source-arrow" aria-hidden="true">↗</span>
+              </a>
+            </li>
+          ))}</ul>}
+        </section>
+      </div>
+      <div className="desk">
+        <section id="resposta" tabIndex={-1} className="result" aria-label="Resultado" aria-live="polite">
+          {busy && <div role="status" className="skeleton"><span className="sr-only">Buscando nos documentos…</span><i /><i /><i /></div>}
+          {error && (
+            <div role="alert" className="notice error">
+              <p>{error}</p>
+              <button type="button" className="secondary" onClick={() => void run(lastQuestion.current)}>Tentar novamente</button>
+            </div>
+          )}
+          {result && !result.grounded && (
+            <div className="notice refusal">
+              <h2>Não encontrei isso nos documentos</h2>
+              <p>A busca cobre apenas três PDFs: dois guias da ANPD e o regulamento de graduação do IFB. Tente reformular com termos desses textos, como controlador, encarregado, backup ou matrícula.</p>
+            </div>
+          )}
+          {result?.grounded && <>
+            <span className="section-label">{extractive ? "Trechos encontrados" : "Resposta"}</span>
+            <h2 className="result-title">{lastQuestion.current}</h2>
+            {extractive ? <ol className="passages">
+              {citations.map((citation, index) => (
+                <li key={index}>
+                  <blockquote>{citation.snippet}</blockquote>
+                  {citationMarker(citation, index)}
+                </li>
+              ))}
+            </ol> : <p className="answer">{renderAnswer(result)}</p>}
+            {groups.size > 0 && <section className="citations" aria-labelledby="citations-title">
+              <h3 id="citations-title" className="section-label">Páginas citadas</h3>
+              <ul>
+                {[...groups].map(([id, group]) => (
+                  <li key={id}>
+                    <span className="citation-title">{group[0]!.docTitle}</span>
+                    <div className="page-chips">
+                      {group.map((citation) => {
+                        const index = citations.indexOf(citation);
+                        return <button type="button" key={index} className="page-chip mono" aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
+                          [{index + 1}] · p. {citation.page}
+                        </button>;
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>}
+          </>}
+        </section>
+        {selected && drawer && <aside className="reader reader-open" aria-labelledby="reader-title">
           <div className="reader-head">
-            <h2 id="reader-title" tabIndex={-1}>Leitura da fonte</h2>
-            {selected && drawer && <button type="button" className="close-reader" onClick={closeReader}>Fechar leitura</button>}
+            <h2 id="reader-title" className="section-label" tabIndex={-1}>Leitura da fonte</h2>
+            <button type="button" className="close-reader" onClick={closeReader}>Fechar leitura</button>
           </div>
           <div aria-live="polite">
-            {!selected && <>
-              <p>Selecione uma citação para abrir o texto da página. Documentos disponíveis:</p>
-              <ul className="reader-docs">
-                {documents.map((item) => <li key={item.id}><strong>{item.title}</strong> <span className="mono">{item.pageCount} p.</span></li>)}
-              </ul>
-            </>}
-            {selected && <>
-              <p className="page-number mono">Página {selected.page}{source ? ` de ${source.pageCount}` : ""}</p>
+            <div className="reader-document">
               <h3>{selected.docTitle}</h3>
-              {source && <a className="link-block" href={source.sourceUrl} target="_blank" rel="noopener noreferrer">Abrir o PDF oficial</a>}
-              {pageError && <p role="alert" className="notice error">{pageError}</p>}
-              {!page && !pageError && <div role="status" className="skeleton"><span className="sr-only">Carregando página…</span><i /><i /><i /></div>}
-              {page && <Highlight text={page.text} snippet={selected.snippet} />}
-              <a className="back-to-answer link-block" href="#resposta" onClick={() => { setDrawer(false); document.getElementById("resposta")?.focus(); }}>Voltar &agrave; resposta</a>
-            </>}
+              <p className="page-number mono"><span className="sr-only">Página </span>{selected.page}{source && <small> / {source.pageCount}</small>}</p>
+            </div>
+            {source && <progress className="page-position" value={selected.page} max={source.pageCount} aria-label="Posição da página no documento" />}
+            {pageError && <p role="alert" className="notice error">{pageError}</p>}
+            {!page && !pageError && <div role="status" className="skeleton"><span className="sr-only">Carregando página…</span><i /><i /><i /></div>}
+            {page && <Highlight text={page.text} snippet={selected.snippet} />}
+            <div className="reader-footer">
+              <a className="back-to-answer link-block" href="#resposta" onClick={(event) => { event.preventDefault(); setDrawer(false); document.getElementById("resposta")?.focus(); }}>← Voltar à resposta</a>
+              {source && <a className="link-block" href={source.sourceUrl} target="_blank" rel="noopener noreferrer">PDF oficial ↗</a>}
+            </div>
           </div>
-        </aside>
+        </aside>}
       </div>
-      <section id="fontes" className="sources">
-        <h2>Fontes indexadas</h2>
-        {catalogError && <p role="alert" className="notice error">Não foi possível carregar as fontes.</p>}
-        {!catalogError && documents.length === 0 && <p role="status">Carregando fontes…</p>}
-        <ul>{documents.map((item) => <li key={item.id}><a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">{item.title}</a> <span className="mono">{item.pageCount} páginas</span></li>)}</ul>
-      </section>
     </main>
   );
 }
