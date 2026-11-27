@@ -8,3 +8,4 @@ coverage/
 *.log
 next-env.d.ts
 tsconfig.tsbuildinfo
+AGENTS.md

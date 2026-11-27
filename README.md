@@ -12,9 +12,11 @@ Responde a perguntas sobre LGPD e regras acadêmicas do IFB com citações por p
 
 ## Interface
 
-Captura da build de produção (`next start`): citação 1 aberta no leitor da fonte, com o trecho destacado.
+Capturas da build de produção (`next start`) com o banco real, para a pergunta "O que faz o encarregado na LGPD?": citação 1 aberta no leitor, com o trecho destacado (desktop e gaveta mobile).
 
 ![Citação aberta no leitor da fonte](docs/screenshot-release.png)
+
+<img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho destacado" width="320">
 
 ## Rodar localmente
 
