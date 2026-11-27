@@ -1,0 +1,192 @@
+import { getEnv } from "./env";
+import { queryTerms, type Candidate } from "./search";
+
+export const NOT_FOUND_MESSAGE = "Não encontrei isso nos documentos";
+
+export interface Citation {
+  docId: string;
+  docTitle: string;
+  page: number;
+  snippet: string;
+  score: number;
+}
+
+export interface AskResult {
+  answer: string;
+  citations: Citation[];
+  grounded: boolean;
+}
+
+export interface Passage {
+  docTitle: string;
+  page: number;
+  text: string;
+}
+
+/** Contrato para geração opcional com LLM. O modo extrativo é o padrão e não precisa de chave. */
+export interface AnswerProvider {
+  readonly name: string;
+  generate(question: string, passages: Passage[]): Promise<string>;
+}
+
+const MAX_CITATIONS = 3;
+const SNIPPET_CHARS = 320;
+
+/** Acima deste cosseno, um trecho vale como evidência mesmo sem casar nenhum termo no full-text. */
+export const STRONG_COSINE = 0.6;
+
+/**
+ * Decide se há evidência suficiente. Um trecho só conta se atingir o limiar de cosseno e
+ * tiver respaldo lexical (apareceu na busca textual) ou semântica muito forte. Isso evita
+ * responder com um trecho vagamente parecido quando o assunto não está nos documentos.
+ */
+export function selectEvidence(candidates: Candidate[], minCosine: number): Candidate[] {
+  return candidates
+    .filter((c) => c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= STRONG_COSINE))
+    .sort((a, b) => b.rrf - a.rrf)
+    .slice(0, MAX_CITATIONS);
+}
+
+/** Escolhe as frases do trecho com mais termos da pergunta, mantendo a ordem original. */
+export function pickSnippet(content: string, question: string, maxChars = SNIPPET_CHARS): string {
+  const flat = content.replace(/\s+/g, " ").trim();
+  if (flat.length <= maxChars) return flat;
+  const terms = queryTerms(question);
+  const sentences = flat.match(/[^.!?;]+[.!?;]+\s*|[^.!?;]+$/g) ?? [flat];
+  const scored = sentences.map((s, index) => {
+    const lower = s.toLowerCase();
+    return { s: s.trim(), index, hits: terms.filter((t) => lower.includes(t)).length };
+  });
+  const chosen: typeof scored = [];
+  let used = 0;
+  for (const item of [...scored].sort((a, b) => b.hits - a.hits || a.index - b.index)) {
+    if (used + item.s.length > maxChars && chosen.length > 0) continue;
+    chosen.push(item);
+    used += item.s.length + 1;
+    if (used >= maxChars) break;
+  }
+  const text = chosen
+    .sort((a, b) => a.index - b.index)
+    .map((c) => c.s)
+    .join(" ");
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1).trimEnd()}…` : text;
+}
+
+export function buildCitations(evidence: Candidate[], question: string): Citation[] {
+  return evidence.map((c) => ({
+    docId: c.docId,
+    docTitle: c.docTitle,
+    page: c.page,
+    snippet: pickSnippet(c.content, question),
+    score: Math.round(c.cosine * 1000) / 1000,
+  }));
+}
+
+export const extractiveProvider: AnswerProvider = {
+  name: "extractive",
+  async generate(_question, passages) {
+    return passages
+      .map((p, i) => `${i === 0 ? "" : "\n\n"}${p.text} [${p.docTitle}, p. ${p.page}]`)
+      .join("");
+  },
+};
+
+const SYSTEM_PROMPT =
+  "Responda em português usando SOMENTE os trechos fornecidos. Cite a página no formato [p. N]. " +
+  "Se os trechos não bastarem, responda exatamente: " +
+  NOT_FOUND_MESSAGE;
+
+function userPrompt(question: string, passages: Passage[]): string {
+  const context = passages.map((p) => `[${p.docTitle}, p. ${p.page}]\n${p.text}`).join("\n\n");
+  return `Trechos:\n${context}\n\nPergunta: ${question}`;
+}
+
+async function postJson(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`Provedor respondeu ${response.status}`);
+  return response.json();
+}
+
+function openAiProvider(apiKey: string, model: string): AnswerProvider {
+  return {
+    name: "openai",
+    async generate(question, passages) {
+      const data = (await postJson(
+        "https://api.openai.com/v1/chat/completions",
+        { authorization: `Bearer ${apiKey}` },
+        {
+          model,
+          temperature: 0,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: userPrompt(question, passages) },
+          ],
+        },
+      )) as { choices?: { message?: { content?: string } }[] };
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (!text) throw new Error("Resposta vazia do provedor");
+      return text;
+    },
+  };
+}
+
+function anthropicProvider(apiKey: string, model: string): AnswerProvider {
+  return {
+    name: "anthropic",
+    async generate(question, passages) {
+      const data = (await postJson(
+        "https://api.anthropic.com/v1/messages",
+        { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        {
+          model,
+          max_tokens: 600,
+          system: SYSTEM_PROMPT,
+          messages: [{ role: "user", content: userPrompt(question, passages) }],
+        },
+      )) as { content?: { type: string; text?: string }[] };
+      const text = data.content?.find((b) => b.type === "text")?.text?.trim();
+      if (!text) throw new Error("Resposta vazia do provedor");
+      return text;
+    },
+  };
+}
+
+/** Escolhe o provedor pelo env; sem chave configurada, cai no modo extrativo. */
+export function resolveProvider(): AnswerProvider {
+  const env = getEnv();
+  if (env.LLM_PROVIDER === "openai" && env.OPENAI_API_KEY) return openAiProvider(env.OPENAI_API_KEY, env.OPENAI_MODEL);
+  if (env.LLM_PROVIDER === "anthropic" && env.ANTHROPIC_API_KEY) {
+    return anthropicProvider(env.ANTHROPIC_API_KEY, env.ANTHROPIC_MODEL);
+  }
+  return extractiveProvider;
+}
+
+export async function composeAnswer(
+  question: string,
+  candidates: Candidate[],
+  provider: AnswerProvider = resolveProvider(),
+  minCosine: number = getEnv().MIN_COSINE,
+): Promise<AskResult> {
+  const evidence = selectEvidence(candidates, minCosine);
+  if (evidence.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+
+  const citations = buildCitations(evidence, question);
+  const passages: Passage[] = citations.map((c) => ({ docTitle: c.docTitle, page: c.page, text: c.snippet }));
+
+  let answer: string;
+  try {
+    answer = await provider.generate(question, passages);
+  } catch (error) {
+    console.warn(`Provedor ${provider.name} falhou, usando modo extrativo:`, (error as Error).message);
+    answer = await extractiveProvider.generate(question, passages);
+  }
+  if (answer.trim().startsWith(NOT_FOUND_MESSAGE)) {
+    return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+  }
+  return { answer, citations, grounded: true };
+}

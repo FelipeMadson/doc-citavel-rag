@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+export const MAX_QUESTION_CHARS = 500;
+export const MIN_QUESTION_CHARS = 3;
+
+export const askBodySchema = z
+  .object({
+    question: z
+      .string({ error: "question deve ser texto" })
+      .trim()
+      .min(MIN_QUESTION_CHARS, `A pergunta precisa ter ao menos ${MIN_QUESTION_CHARS} caracteres`)
+      .max(MAX_QUESTION_CHARS, `A pergunta pode ter no máximo ${MAX_QUESTION_CHARS} caracteres`),
+  })
+  .strict();
+
+export const docIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "id de documento inválido");
+
+export const pageParamSchema = z.coerce
+  .number({ error: "página inválida" })
+  .int("página deve ser inteira")
+  .min(1, "página começa em 1")
+  .max(10_000, "página fora do limite");
+
+/** Troca caracteres de controle por espaço e normaliza espaços. */
+export function normalizeQuestion(question: string): string {
+  let out = "";
+  for (const ch of question) {
+    const code = ch.codePointAt(0) ?? 0;
+    out += code < 32 || code === 127 ? " " : ch;
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
