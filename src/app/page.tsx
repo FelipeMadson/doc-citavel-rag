@@ -112,11 +112,11 @@ export default function Home() {
             <textarea id="question" rows={3} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" />
             <button className="primary" type="submit" disabled={busy || question.trim().length < 3}>Consultar documentos</button>
           </form>
-          <div className="examples">
-            <h2>Perguntas de exemplo</h2>
+          <details className="examples" key={result ? "answered" : "initial"} open={!result}>
+            <summary>Perguntas de exemplo</summary>
             {examples.map((example) => <button type="button" key={example} onClick={() => { setQuestion(example); document.getElementById("question")?.focus(); }}>{example}</button>)}
-          </div>
-          <section className="result" aria-label="Resultado" aria-live="polite">
+          </details>
+          <section id="resposta" className="result" aria-label="Resultado" aria-live="polite">
             {busy && <p role="status">Buscando nos documentos…</p>}
             {error && <p role="alert">{error}</p>}
             {result && <>
@@ -143,6 +143,7 @@ export default function Home() {
               {pageError && <p role="alert">{pageError}</p>}
               {!page && !pageError && <p role="status">Carregando página…</p>}
               {page && <Highlight text={page.text} snippet={selected.snippet} />}
+              <a className="back-to-answer" href="#resposta">Voltar ? resposta</a>
             </>}
           </div>
         </aside>

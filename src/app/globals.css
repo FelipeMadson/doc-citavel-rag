@@ -46,3 +46,10 @@ mark { background: #f7d984; color: var(--ink); }
   .desk { grid-template-columns: minmax(0, 1fr); }
   .reader { min-height: 0; }
 }
+.examples summary { cursor: pointer; font-weight: 750; }
+.citations button[aria-pressed="true"] { box-shadow: inset 3px 0 var(--green); }
+.citation-preview { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back-to-answer { display: inline-block; margin-top: 8px; }
+@media (min-width: 701px) {
+  .reader { position: sticky; top: 16px; }
+}
