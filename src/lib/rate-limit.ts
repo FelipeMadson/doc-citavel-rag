@@ -12,13 +12,19 @@ export class RateLimiter {
     private readonly max: number,
     private readonly windowMs: number,
     private readonly now: () => number = Date.now,
+    private readonly maxEntries = 5000,
   ) {}
 
   check(key: string): RateLimitResult {
     const now = this.now();
-    if (this.hits.size > 5000) this.sweep(now);
     const entry = this.hits.get(key);
     if (!entry || entry.resetAt <= now) {
+      if (!entry && this.hits.size >= this.maxEntries) {
+        this.sweep(now);
+        if (this.hits.size >= this.maxEntries) {
+          return { allowed: false, remaining: 0, retryAfterSeconds: Math.ceil(this.windowMs / 1000) };
+        }
+      }
       this.hits.set(key, { count: 1, resetAt: now + this.windowMs });
       return { allowed: true, remaining: this.max - 1, retryAfterSeconds: 0 };
     }

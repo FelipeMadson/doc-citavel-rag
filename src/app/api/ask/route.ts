@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
 import { composeAnswer } from "@/lib/answer";
-import { apiError, enforceRateLimit, internalError, MAX_BODY_BYTES } from "@/lib/http";
+import { apiError, enforceRateLimit, internalError, readLimitedBody } from "@/lib/http";
 import { hybridSearch } from "@/lib/search";
-import { askBodySchema, normalizeQuestion } from "@/lib/validation";
+import { askBodySchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const limited = enforceRateLimit(request);
+  const limited = enforceRateLimit(request, "ask");
   if (limited) return limited;
 
   try {
-    const raw = await request.text();
-    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) {
+    const raw = await readLimitedBody(request);
+    if (raw === null) {
       return apiError(413, "payload_too_large", "Corpo da requisição grande demais.");
     }
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       return apiError(400, "invalid_request", parsed.error.issues[0]?.message ?? "Requisição inválida.");
     }
 
-    const question = normalizeQuestion(parsed.data.question);
+    const question = parsed.data.question;
     const candidates = await hybridSearch(question);
     return NextResponse.json(await composeAnswer(question, candidates));
   } catch (error) {

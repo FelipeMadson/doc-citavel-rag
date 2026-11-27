@@ -28,3 +28,7 @@ npm run build
 A avaliação usa o banco com o corpus indexado. Sete perguntas verificam a presença do documento e da página esperados entre as citações, e três verificam a recusa.
 
 Consulte o [contrato da API](docs/api.md).
+
+## Limites de consulta
+
+Por padrao, cada processo usa um limite compartilhado para perguntas e outro para leitura. Ative `TRUST_PROXY=true` apenas se o proxy de entrada sobrescrever `X-Real-IP` e o servidor de aplicacao aceitar trafego apenas desse proxy. Em um deploy com varias instancias, aplique tambem o limite na camada de entrada.

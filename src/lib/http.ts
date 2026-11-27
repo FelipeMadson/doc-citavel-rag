@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { getEnv } from "./env";
 import { RateLimiter } from "./rate-limit";
@@ -14,24 +15,29 @@ export function internalError(error: unknown) {
   return apiError(500, "internal_error", "Erro interno. Tente novamente em instantes.");
 }
 
-const globalForLimiter = globalThis as unknown as { __docragLimiter?: RateLimiter };
+const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read", RateLimiter> };
 
-function limiter(): RateLimiter {
-  if (!globalForLimiter.__docragLimiter) {
+function limiter(kind: "ask" | "read"): RateLimiter {
+  if (!globalForLimiter.__docragLimiters) {
     const env = getEnv();
-    globalForLimiter.__docragLimiter = new RateLimiter(env.RATE_LIMIT_MAX, env.RATE_LIMIT_WINDOW_SECONDS * 1000);
+    const windowMs = env.RATE_LIMIT_WINDOW_SECONDS * 1000;
+    globalForLimiter.__docragLimiters = {
+      ask: new RateLimiter(env.RATE_LIMIT_MAX, windowMs),
+      read: new RateLimiter(env.RATE_LIMIT_MAX * 3, windowMs),
+    };
   }
-  return globalForLimiter.__docragLimiter;
+  return globalForLimiter.__docragLimiters[kind];
 }
 
 export function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip") || "local";
+  if (process.env.TRUST_PROXY !== "true") return "shared";
+  const ip = request.headers.get("x-real-ip")?.trim();
+  return ip && isIP(ip) ? ip : "shared";
 }
 
 /** Devolve uma resposta 429 quando o IP estourou o limite; senão, null. */
-export function enforceRateLimit(request: Request) {
-  const result = limiter().check(clientIp(request));
+export function enforceRateLimit(request: Request, kind: "ask" | "read" = "read") {
+  const result = limiter(kind).check(clientIp(request));
   if (result.allowed) return null;
   return apiError(429, "rate_limited", "Muitas requisições. Aguarde um pouco.", {
     "retry-after": String(result.retryAfterSeconds),
@@ -39,3 +45,26 @@ export function enforceRateLimit(request: Request) {
 }
 
 export const MAX_BODY_BYTES = 4096;
+
+export async function readLimitedBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return new TextDecoder().decode(bytes.subarray(0, size));
+      if (size + value.byteLength > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}

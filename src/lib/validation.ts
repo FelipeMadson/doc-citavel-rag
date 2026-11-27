@@ -7,9 +7,9 @@ export const askBodySchema = z
   .object({
     question: z
       .string({ error: "question deve ser texto" })
-      .trim()
-      .min(MIN_QUESTION_CHARS, `A pergunta precisa ter ao menos ${MIN_QUESTION_CHARS} caracteres`)
-      .max(MAX_QUESTION_CHARS, `A pergunta pode ter no máximo ${MAX_QUESTION_CHARS} caracteres`),
+      .transform(normalizeQuestion)
+      .pipe(z.string().min(MIN_QUESTION_CHARS, `A pergunta precisa ter ao menos ${MIN_QUESTION_CHARS} caracteres`)
+      .max(MAX_QUESTION_CHARS, `A pergunta pode ter no máximo ${MAX_QUESTION_CHARS} caracteres`)),
   })
   .strict();
 
