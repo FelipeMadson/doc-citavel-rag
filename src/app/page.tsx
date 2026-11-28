@@ -7,7 +7,9 @@ import { EvidenceStack } from "@/components/evidence-stack";
 import type { AskResult, Citation } from "@/lib/answer";
 import { formatExcerpt, splitAnswer, splitHighlight } from "@/lib/highlight";
 
-type Document = { id: string; title: string; sourceUrl: string; pageCount: number };
+type Collection = "exemplos" | "minha";
+type Document = { id: string; title: string; sourceUrl?: string | null; pageCount: number };
+type Upload = Document & { chunkCount: number };
 type Page = { docTitle: string; page: number; text: string };
 
 const shortTitles: Record<string, string> = {
@@ -16,7 +18,7 @@ const shortTitles: Record<string, string> = {
   "ifb-odp-graduacao": "Regulamento de graduação",
 };
 
-function httpUrl(value?: string) {
+function httpUrl(value?: string | null) {
   if (!value) return undefined;
   try {
     const url = new URL(value);
@@ -35,8 +37,11 @@ const examples = [
 
 async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message ?? "Não foi possível concluir a consulta.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    const error = data?.error;
+    throw new Error((typeof error === "string" ? error : error?.message) ?? "Não foi possível concluir a solicitação.");
+  }
   return data as T;
 }
 
@@ -80,8 +85,16 @@ export default function Home() {
   const [activeTrigger, setActiveTrigger] = useState<{ index: number; button: HTMLButtonElement }>();
   const resultPane = useRef<HTMLElement>(null);
   const [question, setQuestion] = useState("");
+  const [collection, setCollection] = useState<Collection>("exemplos");
   const [documents, setDocuments] = useState<Document[]>();
   const [catalogError, setCatalogError] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [mutation, setMutation] = useState<string>();
+  const [uploadError, setUploadError] = useState("");
+  const [fileStatus, setFileStatus] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const dropButton = useRef<HTMLButtonElement>(null);
   const [result, setResult] = useState<AskResult>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,14 +111,14 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void readJson<{ documents: Document[] }>("/api/documents", { signal: controller.signal })
+    void readJson<{ documents: Document[] }>(`/api/documents?collection=${collection}`, { signal: controller.signal })
       .then(({ documents }) => setDocuments(documents))
       .catch(() => { if (!controller.signal.aborted) setCatalogError(true); });
     return () => {
       controller.abort();
       pageRequest.current?.abort();
     };
-  }, []);
+  }, [collection, catalogAttempt]);
 
   useEffect(() => {
     const viewport = matchMedia("(max-width: 859px)");
@@ -160,16 +173,84 @@ export default function Home() {
     return () => { resize.disconnect(); window.removeEventListener("resize", update); };
   }, [activeTrigger]);
 
-  async function run(text: string) {
+  const canAsk = !busy && !mutation && (collection === "exemplos" || !!documents?.length);
+  const canUpload = !busy && !mutation && !!documents && documents.length < 3;
+
+  function clearAnswer() {
     setActiveTrigger(undefined);
     setWire(undefined);
-    setBusy(true);
     setError("");
     setResult(undefined);
     pageRequest.current?.abort();
     setSelected(undefined);
     setDrawer(false);
     setPage(undefined);
+  }
+
+  function chooseCollection(next: Collection) {
+    if (next === collection || busy || mutation) return;
+    clearAnswer();
+    setQuestion("");
+    setDocuments(undefined);
+    setCatalogError(false);
+    setUploadError("");
+    setFileStatus("");
+    setDragging(false);
+    setCollection(next);
+  }
+
+  async function uploadFile(files: FileList | null) {
+    setDragging(false);
+    if (!canUpload || !files?.length) return;
+    const file = files[0]!;
+    setFileStatus("");
+    if (files.length > 1 || !/\.pdf$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+      setUploadError("Escolha um PDF por vez, com até 10 MB.");
+      return;
+    }
+    setUploadError("");
+    setMutation("upload");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const item = await readJson<Upload>("/api/documents", { method: "POST", body });
+      setDocuments((current) => [...(current ?? []), item]);
+      setFileStatus(`PDF indexado. ${item.pageCount} ${item.pageCount === 1 ? "página" : "páginas"} e ${item.chunkCount} ${item.chunkCount === 1 ? "trecho" : "trechos"}.`);
+    } catch (failure) {
+      setUploadError(failure instanceof Error ? failure.message : "Falha ao enviar o PDF.");
+    } finally {
+      setMutation(undefined);
+    }
+  }
+
+  async function removeDocument(item: Document, button: HTMLButtonElement) {
+    if (busy || mutation) return;
+    setUploadError("");
+    setFileStatus("");
+    setMutation(item.id);
+    try {
+      const response = await fetch(`/api/documents/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      if (!response.ok) {
+        const { error } = await response.json().catch(() => ({}));
+        throw new Error((typeof error === "string" ? error : error?.message) ?? "Falha ao remover o PDF.");
+      }
+      setDocuments((current) => current?.filter(({ id }) => id !== item.id));
+      clearAnswer();
+      setFileStatus("PDF removido.");
+      if (document.activeElement === button || document.activeElement === document.body) {
+        requestAnimationFrame(() => dropButton.current?.focus());
+      }
+    } catch (failure) {
+      setUploadError(failure instanceof Error ? failure.message : "Falha ao remover o PDF.");
+    } finally {
+      setMutation(undefined);
+    }
+  }
+
+  async function run(text: string) {
+    if (!canAsk || text.trim().length < 3) return;
+    clearAnswer();
+    setBusy(true);
     lastQuestion.current = text;
     requestAnimationFrame(() => {
       const response = document.getElementById("resposta");
@@ -181,7 +262,7 @@ export default function Home() {
       setResult(await readJson<AskResult>("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({ question: text, collection }),
       }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Falha na consulta.");
@@ -192,7 +273,6 @@ export default function Home() {
 
   function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || question.trim().length < 3) return;
     void run(question);
   }
 
@@ -265,53 +345,109 @@ export default function Home() {
       <header className="masthead" inert={modal}>
         <a className="skip" href="#question">Pular para a consulta</a>
         <span className="wordmark"><span className="wordmark-icon" aria-hidden="true">[ ]</span> Doc Citável</span>
-        <a className="link-block" href="#fontes">Fontes indexadas <span aria-hidden="true">↓</span></a>
+        <a className="link-block" href="#fontes">Documentos <span aria-hidden="true">↓</span></a>
       </header>
     <main className="workspace">
       <div inert={modal}>
       <div className="intro-grid">
         <section id="consulta" className="intro" aria-labelledby="intro-title">
-          <h1 id="intro-title">Toda resposta, <em>na página certa.</em></h1>
-          <p>Pergunte aos documentos públicos e abra a página de cada citação para conferir o trecho original.</p>
+          <h1 id="intro-title">Pergunte ao seu regulamento. <em>Confira a página.</em></h1>
+          <p>Envie o PDF com as regras da sua instituição ou experimente com exemplos. Cada resposta cita a página de onde veio.</p>
+          <fieldset className="collection-picker" disabled={busy || !!mutation}>
+            <legend>Onde buscar</legend>
+            <div>
+              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Exemplos</span></label>
+              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Meus documentos</span></label>
+            </div>
+          </fieldset>
           <form className="query-form" onSubmit={ask}>
             <label htmlFor="question">Sua pergunta</label>
-            <textarea id="question" rows={2} maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="O que você quer encontrar nos documentos?" aria-describedby={question.trim().length < 3 ? "question-hint" : undefined} />
+            <textarea id="question" rows={2} maxLength={500} value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  if (!event.repeat && canAsk && question.trim().length >= 3) event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={collection === "exemplos" ? "O que você quer encontrar nos exemplos?" : "O que você quer saber sobre seus documentos?"}
+              aria-describedby="question-hint" />
             <div className="form-actions">
-              {question.trim().length < 3 && <p className="form-hint" id="question-hint">Digite sua pergunta.</p>}
-              <button className="primary" type="submit" disabled={busy || question.trim().length < 3}>
+              <p className="form-hint" id="question-hint">{collection === "minha" && !documents?.length ? "Adicione um PDF para consultar." : "Enter envia · Shift+Enter quebra a linha"}</p>
+              <button className="primary" type="submit" disabled={!canAsk || question.trim().length < 3}>
                 {busy ? "Consultando…" : "Consultar documentos"} <span aria-hidden="true">↗</span>
               </button>
             </div>
           </form>
-          <div className="examples" role="group" aria-label="Perguntas de exemplo">
-            <span className="section-label">Perguntas de exemplo</span>
-            {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={busy} onClick={() => { if (!busy) { setQuestion(question); void run(question); } }}><span aria-hidden="true">↳</span> {label}</button>)}
-          </div>
+          {collection === "exemplos" && <div className="examples" role="group" aria-label="Perguntas de exemplo">
+            <span className="section-label">Experimente com exemplos</span>
+            {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><span aria-hidden="true">↳</span> {label}</button>)}
+          </div>}
         </section>
-        <EvidenceStack titles={Object.values(shortTitles)} reduced={reduced} />
+        {collection === "exemplos" ? <EvidenceStack titles={Object.values(shortTitles)} reduced={reduced} /> : (
+          <section className="upload-panel" aria-labelledby="upload-title">
+            <h2 id="upload-title">Adicionar regulamento</h2>
+            <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={(event) => {
+              void uploadFile(event.currentTarget.files);
+              event.currentTarget.value = "";
+            }} />
+            <button ref={dropButton} type="button" className="pdf-drop" data-dragging={dragging}
+              aria-describedby="upload-limits upload-retention" aria-disabled={!canUpload}
+              onClick={() => { if (canUpload) fileInput.current?.click(); }}
+              onDragOver={(event) => {
+                if (!event.dataTransfer.types.includes("Files")) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = canUpload ? "copy" : "none";
+                if (canUpload) setDragging(true);
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+              }}
+              onDrop={(event) => { event.preventDefault(); void uploadFile(event.dataTransfer.files); }}>
+              <span className="pdf-drop-icon" aria-hidden="true">{mutation === "upload" ? <span className="upload-spinner" /> : "↑"}</span>
+              <strong>{mutation === "upload" ? "Indexando PDF…" : dragging ? "Solte para enviar" : documents?.length === 3 ? "Limite de 3 PDFs atingido" : "Escolher PDF"}</strong>
+              {mutation !== "upload" && documents?.length !== 3 && <span>ou arraste o arquivo até aqui</span>}
+            </button>
+            <p id="upload-limits">Até 10 MB e 150 páginas por PDF. Limite de 3 PDFs por sessão.</p>
+            <p id="upload-retention">Os arquivos são apagados em 24 horas. Evite enviar PDFs com dados pessoais.</p>
+            <div role="status" aria-live="polite" className="upload-status">
+              {mutation === "upload" ? "O envio e a leitura do PDF podem levar alguns segundos." : fileStatus}
+            </div>
+            {uploadError && <p role="alert" className="notice error">{uploadError}</p>}
+          </section>
+        )}
       </div>
       <section id="fontes" className="sources" aria-labelledby="sources-title">
           <div className="sources-head">
-            <h2 id="sources-title">Fontes indexadas</h2>
-            {documents && <span className="mono">{documents.length} PDFs</span>}
+            <h2 id="sources-title">{collection === "exemplos" ? "Documentos de exemplo" : "Meus documentos"}</h2>
+            {documents && <span className="mono">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"}</span>}
           </div>
-          {catalogError && <p role="alert">Não foi possível carregar as fontes.</p>}
+          {catalogError && <div>
+            <p role="alert">Não foi possível carregar os documentos.</p>
+            <button type="button" className="secondary" onClick={() => { setCatalogError(false); setCatalogAttempt((value) => value + 1); }}>Tentar carregar novamente</button>
+          </div>}
           {!catalogError && !documents && <p role="status">Carregando fontes…</p>}
-          {documents?.length === 0 && <p>Nenhum documento indexado.</p>}
+          {documents?.length === 0 && <p>{collection === "minha" ? "Você ainda não adicionou documentos." : "Nenhum exemplo disponível."}</p>}
           {documents && documents.length > 0 && <ul>{documents.map((item) => (
             <li key={item.id}>
-              <a href={httpUrl(item.sourceUrl)} target="_blank" rel="noopener noreferrer" title={item.title}>
+              {collection === "exemplos" ? <a href={httpUrl(item.sourceUrl)} target="_blank" rel="noopener noreferrer" title={item.title}>
                 <span className="source-meta mono">{item.pageCount} páginas</span>
                 <span>{shortTitles[item.id] ?? item.title}</span>
                 <span className="source-arrow" aria-hidden="true">↗</span>
-              </a>
+              </a> : <div className="private-document">
+                <span className="source-meta mono">{item.pageCount} {item.pageCount === 1 ? "página" : "páginas"}</span>
+                <span>{item.title}</span>
+                <button type="button" className="secondary" aria-label={`Remover ${item.title}`} aria-disabled={busy || !!mutation} onClick={(event) => void removeDocument(item, event.currentTarget)}>
+                  {mutation === item.id ? "Removendo…" : "Remover"}
+                </button>
+              </div>}
             </li>
           ))}</ul>}
       </section>
       </div>
       <div className={"desk" + (drawer ? " desk-reading" : "")}>
         <section id="resposta" tabIndex={-1} className="result" ref={resultPane} inert={modal} aria-label="Resultado" aria-live="polite">
-          {busy && <div role="status" className="skeleton"><span className="loading-label">Lendo {documents?.length ?? Object.keys(shortTitles).length} documentos… {pageCount ? <small>{pageCount} páginas no acervo</small> : null}</span><i /><i /><i /></div>}
+          {busy && <div role="status" className="skeleton"><span className="loading-label">Consultando a coleção… {pageCount ? <small>{pageCount} páginas disponíveis</small> : null}</span><i /><i /><i /></div>}
           {error && (
             <div role="alert" className="notice error">
               <p>{error}</p>
@@ -321,7 +457,7 @@ export default function Home() {
           {result && !result.grounded && (
             <div className="notice refusal">
               <h2>Não encontrei isso nos documentos</h2>
-              <p>A busca cobre apenas três PDFs: dois guias da ANPD e o regulamento de graduação do IFB. Tente reformular com termos desses textos, como controlador, encarregado, backup ou matrícula.</p>
+              <p>Tente reformular a pergunta com termos que aparecem nos PDFs da coleção selecionada.</p>
             </div>
           )}
           {result?.grounded && <>

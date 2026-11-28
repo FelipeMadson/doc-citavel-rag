@@ -39,9 +39,34 @@ a { color: var(--link); text-underline-offset: .25em; }
 .masthead .link-block { color: var(--text); text-decoration: none; }
 .masthead .link-block span { color: var(--link); }
 .intro-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 80px); align-items: center; padding: clamp(36px, 5vw, 72px) 0 40px; }
-h1 { margin: 0; font: 500 clamp(3.5rem, 6.4vw, 6rem)/.86 var(--display); letter-spacing: -.065em; }
+h1 { margin: 0; font: 500 clamp(3.1rem, 5.5vw, 5rem)/.94 var(--display); letter-spacing: -.065em; text-wrap: balance; }
 h1 em { display: block; color: var(--amber); font-weight: 400; }
 .intro > p { max-width: 49ch; color: var(--muted); margin: 20px 0 24px; }
+.collection-picker { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+.collection-picker legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: .8125rem; }
+.collection-picker > div { display: flex; gap: 4px; width: fit-content; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.collection-picker label { position: relative; margin: 0; }
+.collection-picker input { position: absolute; opacity: 0; }
+.collection-picker label span { display: grid; place-items: center; min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
+.collection-picker input:checked + span { border-color: var(--blue); color: var(--text); background: rgb(91 140 255 / 15%); }
+.collection-picker input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.collection-picker:disabled label span { cursor: default; color: var(--muted); }
+.upload-panel { align-self: center; padding: clamp(18px, 3vw, 30px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.upload-panel h2 { margin: 0 0 14px; font: 500 1.75rem/1.1 var(--display); }
+.upload-panel p, .upload-status { margin: 10px 0 0; color: var(--muted); font-size: .8125rem; }
+.upload-panel .error { color: var(--coral); }
+.upload-status:empty { margin: 0; }
+.upload-status { color: var(--link); }
+.pdf-drop { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 26px 14px; border: 1px dashed var(--blue); border-radius: 10px; background: rgb(91 140 255 / 6%); color: var(--text); transition: background 180ms var(--ease), border-color 180ms var(--ease); }
+.pdf-drop:not([aria-disabled="true"]):hover, .pdf-drop[data-dragging="true"] { background: rgb(91 140 255 / 17%); border-color: var(--link); }
+.pdf-drop[aria-disabled="true"] { cursor: default; }
+.pdf-drop > span:last-child:not(.pdf-drop-icon) { color: var(--muted); font-size: .8125rem; }
+.pdf-drop-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--link); background: rgb(91 140 255 / 16%); font-size: 1.25rem; }
+.upload-spinner { width: 17px; height: 17px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: upload-spin 850ms linear infinite; }
+@keyframes upload-spin { to { transform: rotate(1turn); } }
+.private-document { display: grid; align-content: start; gap: 6px; height: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.private-document .source-meta { order: 0; }
+.private-document button { justify-self: start; min-height: 44px; }
 .query-form { padding: 14px; border: 1px solid #494950; border-radius: 14px; background: var(--surface); transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease); }
 .query-form:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px rgb(91 140 255 / 14%); }
 label { display: block; margin: 0 4px 7px; color: var(--text); font-size: .8125rem; font-weight: 750; }
@@ -171,7 +196,7 @@ mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 1
   .example { padding: 8px 12px; }
   .chip, .page-chip { min-width: 44px; min-height: 44px; padding: 6px 12px; }
   .intro-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 34px 0 16px; }
-  h1 { font-size: clamp(3rem, 10.6vw, 5rem); }
+  h1 { font-size: clamp(2.65rem, 10.6vw, 4.6rem); }
   .intro > p { margin: 14px 0 16px; font-size: .875rem; }
   .hero-art { width: min(84%, 340px); justify-self: center; }
   .sources ul { grid-template-columns: minmax(0, 1fr); }
