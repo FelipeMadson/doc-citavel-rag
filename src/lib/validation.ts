@@ -15,11 +15,11 @@ export const askBodySchema = z
 
 export const docIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "id de documento inválido");
 
-export const pageParamSchema = z.coerce
-  .number({ error: "página inválida" })
-  .int("página deve ser inteira")
-  .min(1, "página começa em 1")
-  .max(10_000, "página fora do limite");
+export const pageParamSchema = z
+  .string({ error: "página inválida" })
+  .regex(/^\d+$/, "página inválida")
+  .transform(Number)
+  .pipe(z.number().int("página deve ser inteira").min(1, "página começa em 1").max(10_000, "página fora do limite"));
 
 /** Troca caracteres de controle por espaço e normaliza espaços. */
 export function normalizeQuestion(question: string): string {

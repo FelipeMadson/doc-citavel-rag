@@ -13,7 +13,7 @@ const sourceSchema = z.array(
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
     title: z.string().min(1),
     file: z.string().min(1),
-    sourceUrl: z.url(),
+    sourceUrl: z.url({ protocol: /^https?$/ }),
     license: z.string(),
   }),
 );

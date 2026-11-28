@@ -30,18 +30,26 @@ SELECT c.id,
  LIMIT $3
 `;
 
-/** Lista 2: vizinhos mais próximos por distância de cosseno (índice HNSW). */
+/**
+ * Lista 2: vizinhos mais próximos por distância de cosseno (índice HNSW). Sem desempate
+ * por id no ORDER BY, para o planner poder usar o índice; o desempate fica no RRF.
+ */
 export const VECTOR_SQL = `
-SELECT c.id,
-       c.doc_id,
+SELECT n.id,
+       n.doc_id,
        d.title       AS doc_title,
-       c.page,
-       c.section,
-       c.content,
-       0::real                          AS text_rank,
-       1 - (c.embedding <=> $1::vector) AS cosine
-  FROM chunks c
-  JOIN documents d ON d.id = c.doc_id
- ORDER BY c.embedding <=> $1::vector, c.id
- LIMIT $2
+       n.page,
+       n.section,
+       n.content,
+       0::real       AS text_rank,
+       1 - n.distance AS cosine
+  FROM (
+        SELECT c.id, c.doc_id, c.page, c.section, c.content,
+               c.embedding <=> $1::vector AS distance
+          FROM chunks c
+         ORDER BY c.embedding <=> $1::vector
+         LIMIT $2
+       ) n
+  JOIN documents d ON d.id = n.doc_id
+ ORDER BY n.distance
 `;

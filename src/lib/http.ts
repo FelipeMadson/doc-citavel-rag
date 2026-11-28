@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "./env";
 import { RateLimiter } from "./rate-limit";
 
-export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "internal_error";
+export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "unsupported_media_type" | "internal_error";
 
 export function apiError(status: number, code: ErrorCode, message: string, headers?: Record<string, string>) {
   return NextResponse.json({ error: { code, message } }, { status, headers });
@@ -30,8 +30,9 @@ function limiter(kind: "ask" | "read"): RateLimiter {
 }
 
 export function clientIp(request: Request): string {
-  if (process.env.TRUST_PROXY !== "true") return "shared";
-  const ip = request.headers.get("x-real-ip")?.trim();
+  if (getEnv().TRUST_PROXY !== "true") return "shared";
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || request.headers.get("x-real-ip")?.trim();
   return ip && isIP(ip) ? ip : "shared";
 }
 

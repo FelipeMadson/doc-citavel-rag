@@ -11,6 +11,10 @@ export async function POST(request: Request) {
   const limited = enforceRateLimit(request, "ask");
   if (limited) return limited;
 
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return apiError(415, "unsupported_media_type", "Use Content-Type: application/json.");
+  }
+
   try {
     const raw = await readLimitedBody(request);
     if (raw === null) {

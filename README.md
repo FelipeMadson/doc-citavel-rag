@@ -55,4 +55,4 @@ Consulte o [contrato da API](docs/api.md).
 
 ## Limites de consulta
 
-Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Ative `TRUST_PROXY=true` apenas se o proxy de entrada sobrescrever `X-Real-IP` e o servidor de aplicação aceitar tráfego apenas desse proxy. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.
+Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada sobrescrever `X-Forwarded-For` (o primeiro IP é usado) ou `X-Real-IP` e o servidor de aplicação aceitar tráfego apenas desse proxy. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.

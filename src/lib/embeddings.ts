@@ -23,7 +23,16 @@ function loadExtractor(): Promise<Extractor> {
 }
 
 /** Gera embeddings normalizados (norma 1) para uma lista de textos. */
-export async function embed(texts: string[]): Promise<number[][]> {
+let inferenceQueue: Promise<unknown> = Promise.resolve();
+
+export function embed(texts: string[]): Promise<number[][]> {
+  // Serializa as chamadas: uma inferência ONNX por vez evita pico de memória sob concorrência.
+  const run = inferenceQueue.then(() => embedNow(texts));
+  inferenceQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function embedNow(texts: string[]): Promise<number[][]> {
   if (texts.length === 0) return [];
   const extractor = await loadExtractor();
   const output = await extractor(texts, { pooling: "mean", normalize: true });

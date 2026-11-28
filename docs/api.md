@@ -18,4 +18,4 @@ Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei
 
 ## Erros
 
-O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ausente, 413 para corpo acima do limite, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.
+O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ausente, 413 para corpo acima do limite, 415 para `Content-Type` diferente de `application/json` em `POST /api/ask`, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.

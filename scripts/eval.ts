@@ -27,7 +27,7 @@ async function main() {
       ok = !r.grounded;
     }
     if (!ok) failures++;
-    const best = Math.max(...r.candidates.map((c) => c.cosine)).toFixed(3);
+    const best = Math.max(0, ...r.candidates.map((c) => c.cosine)).toFixed(3);
     console.log(`${ok ? "OK  " : "FAIL"} #${i + 1} grounded=${r.grounded} melhorCos=${best} citações=[${pages.join(", ")}] | ${item.question}`);
   }
   console.log(`\n${REGRESSION_QUESTIONS.length - failures}/${REGRESSION_QUESTIONS.length} corretas`);

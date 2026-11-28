@@ -10,6 +10,7 @@ const schema = z.object({
   ANTHROPIC_MODEL: z.string().default("claude-haiku-4-5-20251001"),
   MIN_COSINE: z.coerce.number().min(0).max(1).default(0.35),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  TRUST_PROXY: z.enum(["true", "false"]).default("false"),
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
 });
 
