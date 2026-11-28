@@ -2,7 +2,7 @@
 
 ![Consulta ao regulamento do IFB, leitura do artigo e recusa por falta de fundamento](docs/demo.gif)
 
-**Pergunte ao regulamento da sua instituição.** Envie o PDF de regras da sua escola, empresa ou órgão e faça perguntas em linguagem natural; cada resposta traz a página citada e abre o trecho no contexto. Quando não há evidência no documento, a aplicação recusa em vez de inventar.
+**Seleciono o PDF do regulamento** da minha escola, empresa ou órgão e faço a pergunta em linguagem natural. A resposta abre o artigo grifado na página certa, e eu confiro a fonte antes de confiar nela: quando não há evidência no documento, a aplicação recusa em vez de inventar.
 
 - **Seu PDF, sem cadastro:** o upload cria uma coleção privada ligada ao seu navegador (cookie `httpOnly`). Ninguém mais lê, busca ou apaga o que você enviou, e tudo expira em 24 horas.
 - **Exemplos prontos:** a coleção pública traz os guias da ANPD (LGPD) e o regulamento da organização didática do IFB, para testar sem enviar nada.
@@ -43,13 +43,13 @@ Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) rec
 
 ## Interface
 
-A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
+Na tela inicial, escolho entre os PDFs já indexados ou envio o meu; a pergunta e três exemplos ficam logo abaixo do catálogo.
 
 ![Tela inicial com a consulta e o catálogo de fontes](docs/inicio-desktop.png)
 
 <img src="docs/inicio-mobile.png" alt="Tela inicial da consulta no celular" width="320">
 
-Na consulta sobre dias letivos, a citação abre o Art. 17 do regulamento de graduação do IFB com o caput grifado, os parágrafos e a remissão à LDB. O leitor também leva à página 9 do PDF oficial. Para documentos sem estrutura de artigos, a interface mostra a página citada.
+Pergunto sobre dias letivos e a citação abre o Art. 17 do regulamento de graduação do IFB com o caput grifado, os parágrafos e a remissão à LDB. O leitor também leva à página 9 do PDF oficial, para eu conferir a fonte. Para documentos sem estrutura de artigos, a interface mostra a página citada.
 
 ![Resposta com artigo grifado, remissões e link para o PDF](docs/screenshot-release.png)
 
@@ -93,6 +93,7 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | `npm run build` | build de produção do Next.js | compila |
 | `npm run eval` | Linha de base aberta: 49 perguntas de aluno com gabarito (artigo, parágrafo, inciso, página) e 10 fora do documento, comparando só vetor, só tsvector, híbrido RRF e híbrido com chunk por artigo, com separação desenvolvimento/teste e acerto de citação por artigo e subunidade. Grava `eval/resultados.md` | veja [eval/resultados.md](eval/resultados.md) |
 | `npm run eval -- --split=holdout` | Medição independente: 16 perguntas novas com gabarito congelado antes de rodar, escritas sem olhar o índice nem saídas do sistema; compara também busca geral x busca restrita a um documento (`docId`) | veja [eval/resultados.md#holdout-medição-independente](eval/resultados.md#holdout-medição-independente) |
+| `npm run eval -- --split=controle` | Segundo conjunto independente, menor, sobre o Regimento Geral do IFCE: [eval/perguntas-controle.jsonl](eval/perguntas-controle.jsonl), 10 perguntas (7 com gabarito, 3 recusas com vocabulário próximo do documento, como "salário do reitor" e "mensalidade"), conferidas artigo a artigo contra o PDF e congeladas antes de rodar | ainda não executado |
 | `npm run eval:regression` | As 10 perguntas de regressão do índice de exemplos: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |
 | `npm run normas:cobertura` | Parser hierárquico (Art., §, inciso, alínea) no regulamento do IFB e no Regimento do IFCE (com cabeçalho e rodapé reais): artigos detectados contra o total real e conferência do gabarito | IFB 105/105, IFCE 129/129 |
 | `EVAL_LOCAL_FILE=… npm run eval:local` | Avalia um PDF seu, que não vai para o repositório: o JSON `{pdf, questions:[{question, pages}]}` (`pages: null` espera recusa) fica fora do versionamento (`eval-local*.json`, `*.local.json`) | todas corretas |

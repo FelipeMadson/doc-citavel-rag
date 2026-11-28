@@ -1,0 +1,10 @@
+{"id": "c01", "pergunta": "Qual é o objetivo do Regimento Geral do IFCE?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 1, "paragrafo": null, "inciso": null, "paginas": [1]}, "split": "controle"}
+{"id": "c02", "pergunta": "Com que frequência o Conselho Superior do IFCE se reúne ordinariamente?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 4, "paragrafo": null, "inciso": null, "paginas": [2]}, "split": "controle"}
+{"id": "c03", "pergunta": "Quantas vezes por mês o Colégio de Dirigentes se reúne?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 5, "paragrafo": null, "inciso": null, "paginas": [2]}, "split": "controle"}
+{"id": "c04", "pergunta": "Por quantos anos é o mandato do reitor do IFCE e ele pode ser reconduzido?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 12, "paragrafo": null, "inciso": null, "paginas": [7]}, "split": "controle"}
+{"id": "c05", "pergunta": "Em caso de falecimento do reitor, o que acontece com o cargo?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 14, "paragrafo": null, "inciso": "IV", "paginas": [8]}, "split": "controle"}
+{"id": "c06", "pergunta": "Quantos dias o substituto legal do reitor tem para promover a consulta à comunidade em caso de vacância do cargo?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 14, "paragrafo": "único", "inciso": null, "paginas": [8]}, "split": "controle"}
+{"id": "c07", "pergunta": "Quem compõe o Conselho de Inovação do IFCE?", "documento": "ifce-regimento-geral", "gabarito": {"artigo": 10, "paragrafo": null, "inciso": null, "paginas": [6]}, "split": "controle"}
+{"id": "c08", "pergunta": "Qual é o salário mensal do reitor do IFCE?", "documento": null, "gabarito": null, "recusa": true, "split": "controle"}
+{"id": "c09", "pergunta": "Quantos votos são necessários para destituir o reitor por um processo de impeachment?", "documento": null, "gabarito": null, "recusa": true, "split": "controle"}
+{"id": "c10", "pergunta": "Qual é a mensalidade cobrada dos alunos matriculados nos cursos do IFCE?", "documento": null, "gabarito": null, "recusa": true, "split": "controle"}
