@@ -440,11 +440,11 @@ export default function Home() {
         <section id="consulta" className="intro" aria-labelledby="intro-title">
           <h1 id="intro-title">Pergunte aos documentos e confira a página</h1>
           <p>Consulte regulamentos de exemplo ou envie seu PDF. Cada resposta indica de onde veio.</p>
-          <fieldset className="collection-picker" disabled={busy || !!mutation}>
+          <fieldset className="collection-picker" data-collection={collection} disabled={busy || !!mutation}>
             <legend>Onde buscar</legend>
             <div>
-              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>{collection === "exemplos" && <m.i aria-hidden="true" className="collection-pill" layoutId={reduced ? undefined : "collection-pill"} transition={pillSpring} />}<b>Exemplos</b></span></label>
-              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>{collection === "minha" && <m.i aria-hidden="true" className="collection-pill" layoutId={reduced ? undefined : "collection-pill"} transition={pillSpring} />}<b>Meus PDFs</b></span></label>
+              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span><b>Exemplos</b></span></label>
+              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span><b>Meus PDFs</b></span></label>
             </div>
           </fieldset>
           <form className="query-form" onSubmit={ask}>
@@ -462,14 +462,14 @@ export default function Home() {
             <div className="form-actions">
               <p className="form-hint" id="question-hint">{collection === "minha" && !documents?.length ? "Adicione um PDF para consultar." : "Enter envia · Shift+Enter quebra a linha"}</p>
               <button className="primary" type="submit" aria-busy={busy} disabled={!canAsk || question.trim().length < 3}>
-                {busy ? "Consultando…" : "Consultar"} <Icon name="external" />
+                {busy ? "Consultando…" : "Consultar"} <Icon name="next" />
               </button>
             </div>
           </form>
-          {collection === "exemplos" && <div className="examples" role="group" aria-label="Perguntas de exemplo">
+          <div className="examples" inert={collection !== "exemplos"} role="group" aria-label="Perguntas de exemplo">
             <span className="section-label">Experimente com exemplos</span>
             {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><Icon name="example" /> {label}</button>)}
-          </div>}
+          </div>
         </section>
         <AnimatePresence initial={false} mode="popLayout">
         {collection === "minha" && (
