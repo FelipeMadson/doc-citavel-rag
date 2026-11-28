@@ -91,7 +91,8 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
 function paintInk(layer: HTMLSpanElement, highlight: HTMLElement, delay?: number, stagger = 0) {
   const paragraph = layer.parentElement!;
   const origin = paragraph.getBoundingClientRect();
-  const scale = origin.width / paragraph.offsetWidth || 1;
+  const width = paragraph.offsetWidth;
+  const scale = origin.width / width || 1;
   const lines = Array.from(highlight.getClientRects(), (bounds, index) => {
     const line = document.createElement("i");
     line.style.left = (bounds.left - origin.left) / scale + "px";
@@ -107,7 +108,7 @@ function paintInk(layer: HTMLSpanElement, highlight: HTMLElement, delay?: number
   });
   layer.replaceChildren(...lines);
   paragraph.toggleAttribute("data-ink", lines.length > 0);
-  return lines.length;
+  return { lines: lines.length, width };
 }
 
 function ReaderPreview({ hidden }: { hidden: boolean }) {
@@ -116,58 +117,99 @@ function ReaderPreview({ hidden }: { hidden: boolean }) {
   const page = useRef<HTMLSpanElement>(null);
   const excerpt = useRef<HTMLElement>(null);
   const ink = useRef<HTMLSpanElement>(null);
-  const timeline = useRef<Animation[]>([]);
+  const animations = useRef<Animation[]>([]);
+  const inkTimer = useRef<number>(0);
+  const paintedWidth = useRef<number>(0);
 
   function play(delay = 0) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      !panel.current?.getClientRects().length || !badge.current || !page.current || !ink.current || !excerpt.current) return;
-    for (const animation of timeline.current) animation.cancel();
-    const lines = paintInk(ink.current, excerpt.current, delay + 180, 75);
-    timeline.current = [
-      badge.current.animate([
+    const frame = panel.current;
+    const pill = badge.current;
+    const counter = page.current;
+    const layer = ink.current;
+    const highlight = excerpt.current;
+    if (!frame || !pill || !counter || !layer || !highlight || frame.hidden ||
+      !matchMedia("(min-width: 1024px)").matches) return;
+
+    for (const animation of animations.current) animation.cancel();
+    window.clearTimeout(inkTimer.current);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      animations.current = [frame.animate([{ opacity: 0.7 }, { opacity: 1 }], 140)];
+      return;
+    }
+
+    animations.current = [
+      pill.animate([
         { opacity: 0, transform: "translateY(-12px) scale(.9)" },
         { opacity: 1, transform: "translateY(2px) scale(1.06)", offset: 0.62 },
         { opacity: 1, transform: "translateY(0) scale(1)" },
-      ], { duration: 320, delay, easing: "cubic-bezier(.16, 1, .3, 1)", fill: "both" }),
-      page.current.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 160, delay: delay + 440 + lines * 75, fill: "both",
-      }),
+      ], { duration: 320, delay, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "both" }),
+      counter.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 365, fill: "both" }),
     ];
+    inkTimer.current = window.setTimeout(() => {
+      const painted = paintInk(layer, highlight, 0, 75);
+      paintedWidth.current = painted.width;
+      animations.current.push(counter.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 160, delay: 380 + 75 * Math.max(0, painted.lines - 1), fill: "both",
+      }));
+    }, delay + 180);
   }
 
   useEffect(() => {
+    const frame = panel.current;
     const layer = ink.current;
     const highlight = excerpt.current;
     const paragraph = layer?.parentElement;
-    if (!layer || !highlight || !paragraph) return;
-    play(680);
-    let width = paragraph.offsetWidth;
-    const resize = new ResizeObserver(() => {
-      if (paragraph.offsetWidth === width) return;
-      width = paragraph.offsetWidth;
-      if (width && paragraph.hasAttribute("data-ink")) paintInk(layer, highlight);
+    if (!frame || !layer || !highlight || !paragraph) return;
+    let disposed = false;
+    let entranceFinished = false;
+    let initialFrame = 0;
+
+    const begin = () => {
+      if (entranceFinished) return;
+      entranceFinished = true;
+      void document.fonts.ready.then(() => {
+        if (!disposed) initialFrame = requestAnimationFrame(() => play(0));
+      });
+    };
+    const afterEntrance = (event: AnimationEvent) => {
+      if (event.target === frame && (event.animationName === "desk-arrival" || event.animationName === "appear")) begin();
+    };
+    frame.addEventListener("animationend", afterEntrance);
+    // A hidratação pode terminar depois do animationend.
+    const fallback = window.setTimeout(begin, 640);
+
+    const resize = new ResizeObserver(([entry]) => {
+      if (!paintedWidth.current || !paragraph.hasAttribute("data-ink")) return;
+      const width = Math.round(entry?.contentRect.width ?? 0);
+      if (width && Math.abs(width - paintedWidth.current) > 1) paintedWidth.current = paintInk(layer, highlight).width;
     });
     resize.observe(paragraph);
+
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const clear = () => {
-      for (const animation of timeline.current) animation.cancel();
+      window.clearTimeout(inkTimer.current);
+      for (const animation of animations.current) animation.cancel();
       paragraph.removeAttribute("data-ink");
       layer.replaceChildren();
+      paintedWidth.current = 0;
     };
     preference.addEventListener("change", clear);
     return () => {
+      disposed = true;
+      cancelAnimationFrame(initialFrame);
+      window.clearTimeout(fallback);
       resize.disconnect();
+      frame.removeEventListener("animationend", afterEntrance);
       preference.removeEventListener("change", clear);
       clear();
     };
   }, []);
 
   return (
-    <figure ref={panel} className="reader-preview arrival" hidden={hidden} tabIndex={0} aria-labelledby="preview-title"
-      onPointerEnter={(event) => { if (event.pointerType === "mouse") play(); }}
-      onFocus={() => play()}>
+    <figure ref={panel} className="reader-preview arrival" hidden={hidden} aria-labelledby="preview-title"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") play(); }}>
       <div className="preview-heading">
-        <span>Prévia do leitor</span>
+        <span>Exemplo de citação</span>
         <span className="mono preview-citation"><span className="reader-citation" ref={badge}>[1]</span><span ref={page}>p. 14</span></span>
       </div>
       <div className="preview-paper">
@@ -177,7 +219,10 @@ function ReaderPreview({ hidden }: { hidden: boolean }) {
           <span ref={ink} className="highlight-ink" aria-hidden="true" />
         </p>
       </div>
-      <figcaption>ANPD · 2ª versão, abril de 2022</figcaption>
+      <figcaption>
+        <span>ANPD · 2ª versão, abril de 2022</span>
+        <button className="secondary preview-replay" type="button" onClick={() => play()}>Rever grifo</button>
+      </figcaption>
     </figure>
   );
 }
