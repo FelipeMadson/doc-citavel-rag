@@ -4,6 +4,8 @@
     "title": "Guia Orientativo: Agentes de Tratamento de Dados Pessoais e Encarregado (ANPD, 2ª versão, abril/2022)",
     "file": "lgpd-agentes-tratamento.pdf",
     "sourceUrl": "https://www.gov.br/anpd/pt-br/documentos-e-publicacoes/Segunda_Versao_do_Guia_de_Agentes_de_Tratamento_retificada.pdf",
+    "downloadUrl": "https://www.gov.br/anpd/pt-br/documentos-e-publicacoes/Segunda_Versao_do_Guia_de_Agentes_de_Tratamento_retificada.pdf/@@download/file",
+    "sha256": "3df770f01a744b52ee3c989efe1179a4008d115606dbf52ce7378419d078dc79",
     "license": "Publicação oficial da ANPD (gov.br), conteúdo público"
   },
   {
@@ -11,6 +13,8 @@
     "title": "Guia Orientativo: Segurança da Informação para Agentes de Tratamento de Pequeno Porte (ANPD, out/2021)",
     "file": "anpd-seguranca-atpp.pdf",
     "sourceUrl": "https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia_seguranca_da_informacao_para_atpps___defeso_eleitoral.pdf",
+    "downloadUrl": "https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia_seguranca_da_informacao_para_atpps___defeso_eleitoral.pdf/@@download/file",
+    "sha256": "2a5dacbb3c127c61890f8a8a28f318869ce1342643824b9e5ec391a358ce8ee9",
     "license": "Publicação oficial da ANPD (gov.br), conteúdo público"
   },
   {
@@ -18,6 +22,7 @@
     "title": "Regulamento da Organização Didático-Pedagógica dos Cursos de Graduação do IFB",
     "file": "ifb-odp-graduacao.pdf",
     "sourceUrl": "https://ifb.edu.br/attachments/article/30164/NOVAodp.pdf",
+    "sha256": "d7a0a4692abba4cbde3ff949276811bd05712491ce818b0c5e8a96eb7a1ac1d3",
     "license": "Ato normativo de instituição pública federal, conteúdo público"
   }
 ]

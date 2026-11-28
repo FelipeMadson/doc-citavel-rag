@@ -42,11 +42,12 @@ cp .env.example .env
 ```sh
 npm ci
 npm run db:migrate
+npm run download
 npm run ingest
 npm run dev
 ```
 
-A primeira ingestão baixa o modelo multilíngue de embeddings. O modo extrativo usa o modelo local e funciona sem chave de LLM. As fontes do corpus estão em [data/sources.json](data/sources.json).
+A primeira ingestão baixa o modelo multilíngue de embeddings. O modo extrativo usa o modelo local e funciona sem chave de LLM. Os PDFs não ficam no repositório: `npm run download` baixa cada um do site oficial (ANPD e IFB) e confere o sha256 registrado em [data/sources.json](data/sources.json).
 
 `LLM_PROVIDER` escolhe quem redige a resposta: `extractive` (padrão, sem chave), `openai` ou `anthropic`.
 Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada falhar, a aplicação volta ao modo extrativo.
