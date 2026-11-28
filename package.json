@@ -11,7 +11,7 @@
     "eval": "tsx scripts/eval.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
