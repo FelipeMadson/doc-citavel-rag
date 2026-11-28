@@ -8,7 +8,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", displ
 
 export const metadata = {
   title: "Documento Citável",
-  description: "Perguntas sobre PDFs públicos, com citação de página.",
+  description: "Consulte normas e regulamentos com citações verificáveis por artigo e página.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -1,6 +1,6 @@
 # Doc Citável RAG
 
-![Demonstração da prévia animada, consulta de exemplo e abertura do trecho citado](docs/demo.gif)
+![Consulta ao regulamento do IFB, leitura do artigo e recusa por falta de fundamento](docs/demo.gif)
 
 **Pergunte ao regulamento da sua instituição.** Envie o PDF de regras da sua escola, empresa ou órgão e faça perguntas em linguagem natural; cada resposta traz a página citada e abre o trecho no contexto. Quando não há evidência no documento, a aplicação recusa em vez de inventar.
 
@@ -39,7 +39,7 @@ curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual 
 
 Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona e o tempo vem quase todo dos embeddings, que usam a CPU: um PDF de 140 páginas (cerca de 560 trechos) levou de 10 a 16 s com a máquina livre, e de 1 a 2 min quando ela estava ocupada. A interface avisa "de 15 s a 2 min". O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
 
-![Envio e indexação de um PDF de teste](docs/upload.png)
+![Área para envio de um PDF](docs/upload.png)
 
 ## Interface
 
@@ -49,11 +49,15 @@ A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
 
 <img src="docs/inicio-mobile.png" alt="Tela inicial da consulta no celular" width="320">
 
-No modo extrativo, os trechos vêm com marcadores numerados. Na consulta “O que é controladoria conjunta?”, o marcador [2] abre a página 14 de 26 e destaca a passagem no contexto.
+Na consulta sobre dias letivos, a citação abre o Art. 17 do regulamento de graduação do IFB com o caput grifado, os parágrafos e a remissão à LDB. O leitor também leva à página 9 do PDF oficial. Para documentos sem estrutura de artigos, a interface mostra a página citada.
 
-![Trechos encontrados e leitor aberto no trecho citado](docs/screenshot-release.png)
+![Resposta com artigo grifado, remissões e link para o PDF](docs/screenshot-release.png)
 
-<img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho citado destacado" width="320">
+<img src="docs/screenshot-mobile.png" alt="Resposta e artigo citado no celular" width="320">
+
+![Consulta fora do escopo do acervo](docs/recusa-desktop.png)
+
+<img src="docs/recusa-mobile.png" alt="Recusa fora do escopo do acervo no celular" width="320">
 
 Capturas da aplicação local com o banco real.
 
