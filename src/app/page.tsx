@@ -220,7 +220,7 @@ export default function Home() {
         <header className="masthead">
           <a className="skip" href="#question">Pular para a consulta</a>
           <a className="wordmark" href="/"><span aria-hidden="true">§</span> Doc Citável</a>
-          <a className="catalog-link" href="#fontes">Acervo <Icon name="down" /></a>
+          <a className="catalog-link" href="#fontes">Documentos <Icon name="down" /></a>
           <fieldset disabled={busy || !!mutation} className="collection-picker">
             <legend className="sr-only">Onde buscar</legend>
             <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Acervo público</span></label>
