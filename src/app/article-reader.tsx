@@ -87,6 +87,7 @@ export function ArticleReader({ citation, sourceUrl }: { citation: Citation; sou
     <header className="reader-header">
       <h3 id="reader-title" className="kicker">{path || "PÁGINA CITADA"}</h3>
       <p>{citation.docTitle}</p>
+      <a className="reader-return" href="#question">← Voltar à consulta</a>
     </header>
     {error && <div role="alert" className="reader-status">{error} <button className="secondary" onClick={() => {
       setError("");

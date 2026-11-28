@@ -70,6 +70,7 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
 export default function Home() {
   const [question, setQuestion] = useState("");
   const [collection, setCollection] = useState<Collection>("exemplos");
+  const [docId, setDocId] = useState("");
   const [documents, setDocuments] = useState<Document[]>();
   const [catalogError, setCatalogError] = useState(false);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
@@ -97,6 +98,8 @@ export default function Home() {
 
   const canAsk = !busy && !mutation && (collection === "exemplos" || !!documents?.length);
   const canUpload = !busy && !mutation && !!documents && documents.length < 3;
+  const selectedDocument = documents?.find(({ id }) => id === docId);
+  const showExamples = collection === "exemplos" && (!docId || docId === "ifb-odp-graduacao");
 
   function clearAnswer() {
     setError("");
@@ -108,6 +111,7 @@ export default function Home() {
     if (next === collection || busy || mutation) return;
     clearAnswer();
     setQuestion("");
+    setDocId("");
     setDocuments(undefined);
     setCatalogError(false);
     setUploadError("");
@@ -133,7 +137,13 @@ export default function Home() {
       body.append("file", file);
       const item = await readJson<Upload>("/api/documents", { method: "POST", body });
       setDocuments((current) => [...(current ?? []), item]);
-      setFileStatus(`3. PDF indexado. ${item.pageCount} ${item.pageCount === 1 ? "página" : "páginas"} e ${item.chunkCount} ${item.chunkCount === 1 ? "trecho" : "trechos"}.`);
+      setFileStatus(`PDF indexado: ${item.title}. ${item.pageCount} ${item.pageCount === 1 ? "página" : "páginas"} e ${item.chunkCount} ${item.chunkCount === 1 ? "trecho" : "trechos"}.`);
+      requestAnimationFrame(() => {
+        if (window.matchMedia("(max-width: 760px)").matches &&
+            (document.activeElement === dropButton.current || document.activeElement === document.body)) {
+          document.getElementById("question")?.focus();
+        }
+      });
     } catch (failure) {
       setUploadError(failure instanceof Error ? failure.message : "Falha ao enviar o PDF.");
     } finally {
@@ -154,6 +164,7 @@ export default function Home() {
         throw new Error((typeof error === "string" ? error : error?.message) ?? "Falha ao remover o PDF.");
       }
       setDocuments((current) => current?.filter(({ id }) => id !== item.id));
+      if (docId === item.id) setDocId("");
       clearAnswer();
       setFileStatus("PDF removido.");
       if (document.activeElement === button || document.activeElement === document.body) {
@@ -166,7 +177,7 @@ export default function Home() {
     }
   }
 
-  async function run(text: string) {
+  async function run(text: string, scope = selectedDocument?.id ?? "") {
     if (!canAsk || text.trim().length < 3) return;
     setUploadError("");
     clearAnswer();
@@ -182,7 +193,7 @@ export default function Home() {
       setResult(await readJson<AskResult>("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, collection }),
+        body: JSON.stringify({ question: text, collection, docId: scope || undefined }),
       }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Falha na consulta.");
@@ -201,7 +212,7 @@ export default function Home() {
   const extractive = result?.answer === citations.map(({ label, snippet, docTitle, page }) =>
     (label ? label + ": " : "") + snippet + " [" + docTitle + ", p. " + page + "]").join("\n\n");
 
-  function citationLink(index: number, prominent = false) {
+  function citationLink(index: number, prominent = false, showPage = false) {
     const item = citations[index];
     if (!item) return null;
     return <a href="#artigo-citado" className={prominent ? "citation-link citation-primary" : "citation-link"} onClick={(event) => {
@@ -212,7 +223,9 @@ export default function Home() {
         reader?.focus({ preventScroll: true });
         reader?.scrollIntoView({ block: "start" });
       });
-    }}>{item.label ? (prominent && item.label === "Art. " + item.artigo ? item.label + ", caput" : item.label) : "p. " + item.page}</a>;
+    }}>{item.label ? (prominent && item.label === "Art. " + item.artigo ? item.label + ", caput" : item.label) : "p. " + item.page}
+      {item.label && showPage && <small> · p. {item.page}</small>}
+    </a>;
   }
 
   return (
@@ -228,11 +241,22 @@ export default function Home() {
           </fieldset>
         </header>
         <main>
-          <div className="opening" data-private={collection === "minha"}>
+          <div className="opening" data-upload-first={collection === "minha" && !documents?.length}>
             <section className="consultation">
               <h1>O que diz<br />a <em>norma?</em></h1>
               <p className="intro">Consulte regulamentos e confira o trecho que fundamenta a resposta.</p>
               <form onSubmit={ask}>
+                {!!documents?.length && <div className="document-scope">
+                  <label htmlFor="document-scope">Buscar em</label>
+                  <select id="document-scope" value={docId} disabled={busy || !!mutation}
+                    onChange={(event) => {
+                      setDocId(event.target.value);
+                      clearAnswer();
+                    }}>
+                    <option value="">Todos os documentos</option>
+                    {documents.map(({ id, title }) => <option key={id} value={id}>{shortTitles[id] ?? title}</option>)}
+                  </select>
+                </div>}
                 <label htmlFor="question">Sua pergunta</label>
                 <textarea id="question" rows={2} maxLength={500} readOnly={busy} value={question}
                   placeholder={collection === "exemplos" ? "Ex.: " + initialQuestion : "O que você quer saber sobre seu PDF?"}
@@ -248,7 +272,7 @@ export default function Home() {
                   <button type="submit" className="primary" aria-disabled={!canAsk || question.trim().length < 3}>{busy ? "Consultando…" : "Consultar"} <Icon name="next" /></button>
                 </div>
               </form>
-              {collection === "exemplos" && <section className="examples" aria-labelledby="examples-title">
+              {showExamples && <section className="examples" aria-labelledby="examples-title">
                 <h2 id="examples-title">Experimente com o regulamento do IFB</h2>
                 {examples.map((example) => <button key={example} type="button" aria-disabled={!canAsk} onClick={() => {
                   if (canAsk) { setQuestion(example); void run(example); }
@@ -300,22 +324,33 @@ export default function Home() {
 
             </section>}
           </div>
-          <section id="resposta" className="result" aria-label="Resultado">
-            {busy && <div role="status" className="loading"><p className="kicker">CONSULTA EM ANDAMENTO</p><h2>{lastQuestion.current}</h2><p>Buscando trechos no acervo selecionado…</p></div>}
+          <section id="resposta" className="result" aria-label="Resultado" tabIndex={-1}>
+            {busy && <div role="status" className="loading"><p className="kicker">CONSULTA EM ANDAMENTO</p><h2>{lastQuestion.current}</h2><p>{selectedDocument ? `Buscando em ${shortTitles[selectedDocument.id] ?? selectedDocument.title}…` : "Buscando trechos na coleção selecionada…"}</p></div>}
             {error && <div role="alert" className="notice error"><h2>A consulta falhou</h2><p>{error}</p><button className="secondary" onClick={() => void run(lastQuestion.current)}>Tentar novamente</button></div>}
-            {result && !result.grounded && <div className="refusal">
+            {result && !result.grounded && <div className="refusal" data-examples={showExamples && !selectedDocument}>
               <div>
                 <p className="kicker" role="status">SEM FUNDAMENTO LOCALIZADO</p>
                 <h2>Nenhum trecho sustenta uma resposta.</h2>
                 <dl><div><dt>Pergunta consultada</dt><dd>{lastQuestion.current}</dd></div>
                 <div><dt>Onde buscamos</dt><dd>
-                  {documents?.map(({ id, title }) => shortTitles[id] ?? title).join(" · ") || (collection === "exemplos" ? "Acervo público" : "Meus PDFs")}
-                  {collection === "exemplos" && documents?.some(({ id }) => id === "ifb-odp-graduacao") &&
+                  {selectedDocument
+                    ? shortTitles[selectedDocument.id] ?? selectedDocument.title
+                    : documents?.map(({ id, title }) => shortTitles[id] ?? title).join(" · ") || (collection === "exemplos" ? "Acervo público" : "Meus PDFs")}
+                  {showExamples && !selectedDocument && documents?.some(({ id }) => id === "ifb-odp-graduacao") &&
                     <small className="coverage">105 artigos indexados no regulamento do IFB</small>}
                 </dd></div></dl>
-                <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Reformular pergunta <Icon name="back" /></button>
+                <div className="refusal-actions">
+                  {selectedDocument && <button type="button" className="primary" onClick={() => {
+                    const previousQuestion = lastQuestion.current;
+                    setDocId("");
+                    setQuestion(previousQuestion);
+                    document.getElementById("resposta")?.focus({ preventScroll: true });
+                    void run(previousQuestion, "");
+                  }}>Buscar em todos os documentos <Icon name="next" /></button>}
+                  <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Reformular pergunta <Icon name="back" /></button>
+                </div>
               </div>
-              {collection === "exemplos" && <section className="examples refusal-examples" aria-labelledby="refusal-examples">
+              {showExamples && !selectedDocument && <section className="examples refusal-examples" aria-labelledby="refusal-examples">
                 <h3 id="refusal-examples">O regulamento do IFB responde</h3>
                 {examples.map((example) => <button key={example} type="button" onClick={() => {
                   setQuestion(example);
@@ -336,7 +371,7 @@ export default function Home() {
                 {citations.length > 1 && <section className="related-sources" aria-labelledby="related-title">
                   <h3 id="related-title">Também consultados</h3>
                   <ul className="other-citations">
-                    {citations.map((item, index) => index !== active && <li key={index}>{citationLink(index)}<small> · p. {item.page}</small></li>)}
+                    {citations.map((_, index) => index !== active && <li key={index}>{citationLink(index, false, true)}</li>)}
                   </ul>
                 </section>}
               </section>
