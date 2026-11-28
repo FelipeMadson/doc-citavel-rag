@@ -92,6 +92,7 @@ export default function Home() {
   const [mutation, setMutation] = useState<string>();
   const [uploadError, setUploadError] = useState("");
   const [fileStatus, setFileStatus] = useState("");
+  const [uploadingName, setUploadingName] = useState("");
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const dropButton = useRef<HTMLButtonElement>(null);
@@ -200,6 +201,7 @@ export default function Home() {
   }
 
   async function uploadFile(files: FileList | null) {
+    setUploadError("");
     setDragging(false);
     if (!canUpload || !files?.length) return;
     const file = files[0]!;
@@ -208,7 +210,7 @@ export default function Home() {
       setUploadError("Escolha um PDF por vez, com até 10 MB.");
       return;
     }
-    setUploadError("");
+    setUploadingName(file.name);
     setMutation("upload");
     try {
       const body = new FormData();
@@ -219,6 +221,7 @@ export default function Home() {
     } catch (failure) {
       setUploadError(failure instanceof Error ? failure.message : "Falha ao enviar o PDF.");
     } finally {
+      setUploadingName("");
       setMutation(undefined);
     }
   }
@@ -248,6 +251,7 @@ export default function Home() {
   }
 
   async function run(text: string) {
+    setUploadError("");
     if (!canAsk || text.trim().length < 3) return;
     clearAnswer();
     setBusy(true);
@@ -345,11 +349,11 @@ export default function Home() {
       <header className="masthead" inert={modal}>
         <a className="skip" href="#question">Pular para a consulta</a>
         <span className="wordmark"><span className="wordmark-icon" aria-hidden="true">[ ]</span> Doc Citável</span>
-        <a className="link-block" href="#fontes">Documentos <span aria-hidden="true">↓</span></a>
+        <a className="link-block" href="#fontes">Documentos{documents && ` (${documents.length})`} <span aria-hidden="true">↓</span></a>
       </header>
     <main className="workspace">
       <div inert={modal}>
-      <div className="intro-grid">
+      <div className="intro-grid" data-needs-upload={collection === "minha" && !documents?.length}>
         <section id="consulta" className="intro" aria-labelledby="intro-title">
           <h1 id="intro-title">Pergunte ao seu regulamento. <em>Confira a página.</em></h1>
           <p>Envie o PDF com as regras da sua instituição ou experimente com exemplos. Cada resposta cita a página de onde veio.</p>
@@ -357,7 +361,7 @@ export default function Home() {
             <legend>Onde buscar</legend>
             <div>
               <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Exemplos</span></label>
-              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Meus documentos</span></label>
+              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Enviar meu PDF</span></label>
             </div>
           </fieldset>
           <form className="query-form" onSubmit={ask}>
@@ -405,13 +409,13 @@ export default function Home() {
               }}
               onDrop={(event) => { event.preventDefault(); void uploadFile(event.dataTransfer.files); }}>
               <span className="pdf-drop-icon" aria-hidden="true">{mutation === "upload" ? <span className="upload-spinner" /> : "↑"}</span>
-              <strong>{mutation === "upload" ? "Indexando PDF…" : dragging ? "Solte para enviar" : documents?.length === 3 ? "Limite de 3 PDFs atingido" : "Escolher PDF"}</strong>
+              <strong>{mutation === "upload" ? `Indexando "${uploadingName}"…` : dragging ? "Solte para enviar" : documents?.length === 3 ? "Limite de 3 PDFs atingido" : "Escolher PDF"}</strong>
               {mutation !== "upload" && documents?.length !== 3 && <span>ou arraste o arquivo até aqui</span>}
             </button>
             <p id="upload-limits">Até 10 MB e 150 páginas por PDF. Limite de 3 PDFs por sessão.</p>
-            <p id="upload-retention">Os arquivos são apagados em 24 horas. Evite enviar PDFs com dados pessoais.</p>
+            <p id="upload-retention"><strong>Os arquivos são apagados em 24 horas.</strong> Evite enviar PDFs com dados pessoais.</p>
             <div role="status" aria-live="polite" className="upload-status">
-              {mutation === "upload" ? "O envio e a leitura do PDF podem levar alguns segundos." : fileStatus}
+              {mutation === "upload" ? "Lendo páginas… PDFs longos podem levar ~15 s." : fileStatus}
             </div>
             {uploadError && <p role="alert" className="notice error">{uploadError}</p>}
           </section>

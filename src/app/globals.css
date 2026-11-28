@@ -59,14 +59,17 @@ h1 em { display: block; color: var(--amber); font-weight: 400; }
 .upload-status { color: var(--link); }
 .pdf-drop { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 26px 14px; border: 1px dashed var(--blue); border-radius: 10px; background: rgb(91 140 255 / 6%); color: var(--text); transition: background 180ms var(--ease), border-color 180ms var(--ease); }
 .pdf-drop:not([aria-disabled="true"]):hover, .pdf-drop[data-dragging="true"] { background: rgb(91 140 255 / 17%); border-color: var(--link); }
-.pdf-drop[aria-disabled="true"] { cursor: default; }
+.pdf-drop[aria-disabled="true"], .private-document button[aria-disabled="true"], .example[aria-disabled="true"] { cursor: default; opacity: .55; }
+.pdf-drop[aria-disabled="true"] { border-color: #3f3f46; background: #19191f; }
+.pdf-drop strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#upload-retention strong { color: var(--text); }
 .pdf-drop > span:last-child:not(.pdf-drop-icon) { color: var(--muted); font-size: .8125rem; }
 .pdf-drop-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--link); background: rgb(91 140 255 / 16%); font-size: 1.25rem; }
 .upload-spinner { width: 17px; height: 17px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: upload-spin 850ms linear infinite; }
 @keyframes upload-spin { to { transform: rotate(1turn); } }
-.private-document { display: grid; align-content: start; gap: 6px; height: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.private-document { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; gap: 4px 12px; height: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; font-size: .8125rem; line-height: 1.4; }
 .private-document .source-meta { order: 0; }
-.private-document button { justify-self: start; min-height: 44px; }
+.private-document button { grid-column: 2; grid-row: 1 / 3; min-height: 44px; }
 .query-form { padding: 14px; border: 1px solid #494950; border-radius: 14px; background: var(--surface); transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease); }
 .query-form:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px rgb(91 140 255 / 14%); }
 label { display: block; margin: 0 4px 7px; color: var(--text); font-size: .8125rem; font-weight: 750; }
@@ -196,6 +199,9 @@ mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 1
   .example { padding: 8px 12px; }
   .chip, .page-chip { min-width: 44px; min-height: 44px; padding: 6px 12px; }
   .intro-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 34px 0 16px; }
+  .intro-grid[data-needs-upload="true"] .intro { display: contents; }
+  .intro-grid[data-needs-upload="true"] .intro > :not(.query-form) { order: -2; }
+  .intro-grid[data-needs-upload="true"] .upload-panel { order: -1; }
   h1 { font-size: clamp(2.65rem, 10.6vw, 4.6rem); }
   .intro > p { margin: 14px 0 16px; font-size: .875rem; }
   .hero-art { width: min(84%, 340px); justify-self: center; }
@@ -209,5 +215,6 @@ mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 1
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .upload-spinner { border-right-color: currentColor; opacity: .7; }
   mark { background: var(--amber); }
 }
