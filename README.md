@@ -100,9 +100,3 @@ Consulte o [contrato da API](docs/api.md).
 
 Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada definir `X-Real-IP` ou `X-Forwarded-For` e o servidor de aplicação aceitar tráfego apenas desse proxy. `X-Real-IP` tem prioridade; sem ele, `X-Forwarded-For` é lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.
 
-<details>
-<summary>Versão anterior da interface</summary>
-
-[Desktop](docs/antes-desktop.png) · [Celular](docs/antes-mobile.png) · [Tela inicial no celular (atual)](docs/inicio-mobile.png)
-
-</details>
