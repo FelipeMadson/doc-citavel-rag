@@ -37,6 +37,8 @@ curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual 
 
 Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona; um PDF de 145 páginas e 4 MB levou cerca de 12 s na máquina de desenvolvimento, com o modelo de embeddings ainda frio. O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
 
+![Envio do PDF da própria instituição e consulta sobre ele](docs/upload.png)
+
 ## Interface
 
 A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
@@ -82,8 +84,11 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 56 testes, 5 arquivos |
 | `npm run build` | build de produção do Next.js | compila |
 | `npm run eval` | 10 perguntas contra o banco indexado: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |
+| `EVAL_LOCAL_FILE=… npm run eval:local` | Avalia um PDF seu, que não vai para o repositório: o JSON `{pdf, questions:[{question, pages}]}` (`pages: null` espera recusa) fica fora do versionamento (`eval-local*.json`, `*.local.json`) | todas corretas |
 
 Executado em clone limpo, com Postgres real. A avaliação exige o banco com o corpus indexado (`npm run ingest`) e roda sobre a coleção `exemplos`. Os testes de upload usam o Postgres do `.env` e são ignorados se ele não estiver acessível.
+
+Consultas curtas ("margens") não dependem só da similaridade semântica: trecho cujo título de seção traz um termo da pergunta, ou que contém todos os termos dela, é aceito com cosseno baixo (piso 0,1); sumários e títulos soltos nunca são evidência.
 
 Consulte o [contrato da API](docs/api.md).
 

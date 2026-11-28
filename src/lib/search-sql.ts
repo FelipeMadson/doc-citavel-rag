@@ -7,6 +7,8 @@
  *   $2 = embedding da pergunta, literal pgvector ('[0.1,0.2,...]')
  *   $3 = quantos candidatos a lista devolve
  *   $4 = coleção ('exemplos' | 'minha'), $5 = hash da sessão (só vale para 'minha')
+ *   $6 = tsquery só com termos alfabéticos (vazia se não houver), usada para marcar section_hit
+ *   $7 = tsquery em AND com todos os termos da pergunta, usada para marcar all_terms
  * Parâmetros da busca vetorial: $1 = embedding, $2 = limite, $3 = coleção, $4 = hash da sessão.
  * Documentos privados vencidos nunca entram, mesmo antes da limpeza.
  *
@@ -23,6 +25,8 @@ SELECT c.id,
        c.section,
        c.content,
        ts_rank_cd(c.tsv, q.query)       AS text_rank,
+       ($6 <> '' AND to_tsvector('portuguese', coalesce(c.section, '')) @@ to_tsquery('portuguese', $6)) AS section_hit,
+       c.tsv @@ to_tsquery('portuguese', $7) AS all_terms,
        1 - (c.embedding <=> $2::vector) AS cosine
   FROM chunks c
   JOIN documents d ON d.id = c.doc_id,
@@ -46,6 +50,8 @@ SELECT n.id,
        n.section,
        n.content,
        0::real       AS text_rank,
+       false         AS section_hit,
+       false         AS all_terms,
        1 - n.distance AS cosine
   FROM (
         SELECT c.id, c.doc_id, c.page, c.section, c.content,
@@ -75,6 +81,8 @@ WITH mine AS MATERIALIZED (
 )
 SELECT id, doc_id, doc_title, page, section, content,
        0::real AS text_rank,
+       false AS section_hit,
+       false AS all_terms,
        1 - distance AS cosine
   FROM mine
  ORDER BY distance

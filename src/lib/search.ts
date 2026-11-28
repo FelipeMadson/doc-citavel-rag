@@ -14,6 +14,10 @@ export interface Candidate {
   rrf: number;
   /** Posição na lista textual e na vetorial (0 = ausente). */
   ranks: { text: number; vector: number };
+  /** O título da seção do trecho contém um termo (discriminativo) da pergunta. */
+  sectionHit?: boolean;
+  /** O trecho contém todos os termos discriminativos da pergunta (útil em consultas curtas). */
+  allTerms?: boolean;
 }
 
 interface Row {
@@ -24,6 +28,8 @@ interface Row {
   section: string | null;
   content: string;
   text_rank: number;
+  section_hit: boolean;
+  all_terms: boolean;
   cosine: number;
 }
 
@@ -41,6 +47,33 @@ export function queryTerms(question: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length > 2 && !STOPWORDS.has(w));
   return [...new Set(words)].slice(0, 12);
+}
+
+/**
+ * O stemmer português do Postgres não une singular e plural de vários substantivos
+ * ("margem" -> marg, "margens" -> margens). Cada termo vira uma expressão OR com a outra forma.
+ */
+export function termVariants(term: string): string[] {
+  const swaps: [RegExp, string[]][] = [
+    [/(.+)ns$/, ["$1m"]],
+    [/(.+)m$/, ["$1ns"]],
+    [/(.+)(?:ões|ães|ãos)$/, ["$1ão"]],
+    [/(.+)ão$/, ["$1ões", "$1ãos", "$1ães"]],
+    [/(.+)ais$/, ["$1al"]],
+    [/(.+)al$/, ["$1ais"]],
+    [/(.+)[rz]es$/, ["$1" + "r", "$1z"]],
+    [/(.+[rz])$/, ["$1es"]],
+    [/(.+)s$/, ["$1"]],
+  ];
+  const out = new Set([term]);
+  const hit = swaps.find(([re]) => re.test(term));
+  if (hit) for (const r of hit[1]) out.add(term.replace(hit[0], r));
+  else out.add(`${term}s`);
+  return [...out];
+}
+
+export function termExpression(term: string): string {
+  return termVariants(term).join(" | ");
 }
 
 /** tsquery em OR: 'dados | pessoais'. Vazia quando não sobra nenhum termo. */
@@ -64,12 +97,12 @@ export async function discriminativeTerms(
   if (terms.length < 2) return terms;
   const { rows } = await getPool().query<{ term: string; df: number; n: number }>(
     `SELECT t.term,
-            count(*) FILTER (WHERE c.tsv @@ to_tsquery('portuguese', t.term))::int AS df,
+            count(*) FILTER (WHERE c.tsv @@ to_tsquery('portuguese', t.expr))::int AS df,
             count(*)::int AS n
-       FROM unnest($1::text[]) AS t(term), chunks c
+       FROM unnest($1::text[], $4::text[]) AS t(term, expr), chunks c
       WHERE c.collection = $2 AND ($2 = 'exemplos' OR c.session_hash = $3)
       GROUP BY t.term`,
-    [terms, collection, sessionHash],
+    [terms, collection, sessionHash, terms.map(termExpression)],
   );
   const common = new Set(rows.filter((r) => r.n > 0 && r.df / r.n > COMMON_TERM_RATIO).map((r) => r.term));
   const kept = terms.filter((t) => !common.has(t));
@@ -91,11 +124,15 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
   if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
-  const tsQuery = (await discriminativeTerms(queryTerms(question), collection, sessionHash)).join(" | ");
+  const terms = await discriminativeTerms(queryTerms(question), collection, sessionHash);
+  const tsQuery = terms.map(termExpression).join(" | ");
+  const allTermsQuery = terms.map((t) => `(${termExpression(t)})`).join(" & ");
+  // Números (anos, artigos) em títulos de seção não bastam como evidência lexical.
+  const sectionQuery = terms.filter((t) => !/\d/.test(t)).map(termExpression).join(" | ");
 
   const [textRows, vectorRows] = await Promise.all([
     tsQuery
-      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash]).then((r) => r.rows)
+      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery]).then((r) => r.rows)
       : Promise.resolve<Row[]>([]),
     pool
       .query<Row>(
@@ -106,10 +143,14 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
   ]);
 
   const byId = new Map<number, Row>();
+  const sectionHits = new Set<number>();
+  const allTerms = new Set<number>();
   const norm = (rows: Row[]) =>
     rows.map((r) => {
       const id = Number(r.id);
       byId.set(id, r);
+      if (r.section_hit) sectionHits.add(id);
+      if (r.all_terms) allTerms.add(id);
       return { id };
     });
 
@@ -129,6 +170,8 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
       cosine: Number(row.cosine),
       rrf: f.rrf,
       ranks: { text: f.ranks[0] ?? 0, vector: f.ranks[1] ?? 0 },
+      sectionHit: sectionHits.has(f.id),
+      allTerms: allTerms.has(f.id),
     };
   });
 }

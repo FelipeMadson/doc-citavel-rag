@@ -10,6 +10,7 @@
     "download": "tsx scripts/download.ts",
     "ingest": "tsx scripts/ingest.ts",
     "eval": "tsx scripts/eval.ts",
+    "eval:local": "tsx scripts/eval-local.ts",
     "cleanup": "tsx scripts/cleanup.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "lint": "eslint .",

@@ -35,6 +35,11 @@ const SNIPPET_CHARS = 320;
 /** Acima deste cosseno, um trecho vale como evidência mesmo sem casar nenhum termo no full-text. */
 export const STRONG_COSINE = 0.6;
 
+/** Piso de cosseno para aceitar um trecho só por evidência lexical, para não citar texto sem relação. */
+/** Trechos com menos caracteres úteis que isso são só um título e não servem de evidência. */
+export const MIN_EVIDENCE_CHARS = 10;
+export const LEXICAL_MIN_COSINE = 0.1;
+
 /**
  * Decide se há evidência suficiente. Um trecho só conta se atingir o limiar de cosseno e
  * tiver respaldo lexical (apareceu na busca textual) ou semântica muito forte. Isso evita
@@ -42,9 +47,24 @@ export const STRONG_COSINE = 0.6;
  */
 export function selectEvidence(candidates: Candidate[], minCosine: number): Candidate[] {
   return candidates
-    .filter((c) => c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= STRONG_COSINE))
-    .sort((a, b) => b.rrf - a.rrf)
+    .filter((c) => !isTableOfContents(c.content))
+    .filter(
+      (c) =>
+        (c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= STRONG_COSINE)) ||
+        // Evidência lexical forte: o título da seção traz um termo raro da pergunta (ex.: "2.1.2 Margens")
+        // ou o trecho contém todos os termos de uma consulta curta.
+        ((c.sectionHit === true || c.allTerms === true) && c.ranks.text > 0 && c.cosine >= LEXICAL_MIN_COSINE),
+    )
+    .sort((a, b) => Number(b.sectionHit === true) - Number(a.sectionHit === true) || b.rrf - a.rrf)
     .slice(0, MAX_CITATIONS);
+}
+
+/** Sumários (linhas com pontilhado até o número da página) e títulos soltos não respondem a nada e atraem consultas curtas. */
+export function isTableOfContents(content: string): boolean {
+  // Trecho de só um título solto (ex.: "SUMÁRIO") também não tem o que citar.
+  if (content.replace(/\s/g, "").length < MIN_EVIDENCE_CHARS) return true;
+  const leaders = content.match(/[.·…]{5,}/g) ?? [];
+  return leaders.length >= 4;
 }
 
 /** Escolhe as frases do trecho com mais termos da pergunta, mantendo a ordem original. */

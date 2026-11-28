@@ -12,3 +12,7 @@ AGENTS.md
 
 # PDFs do corpus: baixados por npm run download
 data/*.pdf
+
+# Avaliação local (PDF e perguntas ficam fora do repositório)
+eval-local*.json
+*.local.json
