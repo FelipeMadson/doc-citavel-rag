@@ -59,3 +59,23 @@ ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS artigo   integer;
 ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS label    text;
 ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS norma    jsonb;
 CREATE INDEX IF NOT EXISTS chunks_doc_artigo_idx ON chunks (doc_id, artigo) WHERE artigo IS NOT NULL;
+
+-- is_active: o trecho pertence ao chunking que vale no documento (chunks.chunking = documents.chunking).
+-- Evita a subconsulta correlacionada na busca vetorial e permite um HNSW parcial só com os trechos ativos dos exemplos.
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+UPDATE chunks c SET is_active = (c.chunking = d.chunking)
+  FROM documents d WHERE d.id = c.doc_id AND c.is_active <> (c.chunking = d.chunking);
+CREATE INDEX IF NOT EXISTS chunks_embedding_active_idx ON chunks USING hnsw (embedding vector_cosine_ops)
+  WHERE is_active AND collection = 'exemplos';
+
+-- Restrições de domínio (idempotentes).
+DO $$ BEGIN ALTER TABLE chunks ADD CONSTRAINT chunks_page_check CHECK (page >= 1);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE chunks ADD CONSTRAINT chunks_position_check CHECK (position >= 0);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE chunks ADD CONSTRAINT chunks_chunking_check CHECK (chunking IN ('pagina', 'artigo'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE documents ADD CONSTRAINT documents_chunking_check CHECK (chunking IN ('pagina', 'artigo'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE documents ADD CONSTRAINT documents_page_count_check CHECK (page_count >= 1);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

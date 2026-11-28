@@ -106,7 +106,7 @@ describe("cabeçalhos de proxy e origem", () => {
     const { clientIp } = await import("../src/lib/http");
     const req = (h: Record<string, string>) => new Request("http://localhost/x", { headers: h });
     expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" }))).toBe("203.0.113.9");
-    expect(clientIp(req({ "x-forwarded-for": "6.6.6.6", "x-real-ip": "198.51.100.4" }))).toBe("198.51.100.4");
+    expect(clientIp(req({ "x-forwarded-for": "6.6.6.6", "x-real-ip": "198.51.100.4" }))).toBe("6.6.6.6");
     vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
     vi.resetModules();
     const again = await import("../src/lib/http");

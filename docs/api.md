@@ -9,6 +9,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 | `GET /api/documents?collection=exemplos\|minha` | `{ documents: [{ id, title, sourceUrl, pageCount, chunkCount, expiresAt }] }` |
 | `DELETE /api/documents/{id}` | `204` sem corpo |
 | `GET /api/documents/{id}/pages/{page}` | `{ docId, docTitle, page, pageCount, text }` |
+| `GET /api/documents/{id}/articles/{artigo}` | `{ docId, docTitle, artigo, label, path, page, pageEnd, node }` |
 
 ## Coleções e sessão
 
@@ -48,17 +49,21 @@ Envie `{"question":"O que é controladoria conjunta?","collection":"exemplos"}` 
 
 Cada citação inclui `docId`, `docTitle`, `page`, `snippet` e `score`. O score é a similaridade de cosseno arredondada. A interface pode consultar a rota de página pelo identificador e número da citação. O trecho pode ter espaços normalizados ou terminar em reticências.
 
-Nas citações por artigo (além de `artigo`, `label` e `path`), o campo opcional `destaque: { inicio, fim }` marca, em caracteres do próprio `snippet` (`fim` exclusivo, comprimento em unidades UTF-16 como `String.slice`), a oração que mais sustenta a resposta. A heurística é determinística: divide o `snippet` em orações (vírgula, ponto e vírgula, dois-pontos e ponto), conta os termos distintos da pergunta em cada uma e escolhe a maior contagem. O campo é omitido quando nenhum termo casa, quando há empate no topo, quando a oração é o trecho inteiro e nas citações por página. Não usa o cosseno, que é igual para todas as orações do mesmo trecho.
+Nas citações por artigo (além de `artigo`, `label` e `path`), o campo opcional `destaque: { inicio, fim }` marca, em caracteres do próprio `snippet` (`fim` exclusivo, comprimento em unidades UTF-16 como `String.slice`), a oração que mais sustenta a resposta. A heurística é determinística: divide o `snippet` em orações (vírgula, ponto e vírgula, dois-pontos e ponto), conta os termos distintos da pergunta que aparecem como palavra inteira em cada uma e escolhe a maior contagem. O campo é omitido quando nenhum termo casa, quando há empate no topo, quando a oração é o trecho inteiro e nas citações por página. Não usa o cosseno, que é igual para todas as orações do mesmo trecho.
 
 Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei isso nos documentos","citations":[],"grounded":false}`.
 
+## Ler um artigo
+
+`GET /api/documents/{id}/articles/{artigo}` devolve, numa única requisição, o artigo inteiro de um documento indexado por artigo. `node` é a árvore (`kind`, `label`, `text`, `pageStart`, `pageEnd`, `children`, `flags`) com caput, parágrafos, incisos e alíneas, remontada a partir dos trechos gravados na indexação (um artigo longo vira vários trechos). `page` e `pageEnd` são as páginas em que ele começa e termina; `path` é o caminho Capítulo › Seção (ou `null`). O mesmo escopo da rota de página vale aqui: `exemplos` é público, `minha` só para a sessão dona e antes de `expires_at`. `artigo` é um inteiro de 1 a 10000 (400 se inválido). Responde 404 para documento ou artigo inexistente, de outra sessão, vencido ou indexado por página (sem estrutura de artigos).
+
 ## Erros
 
-O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ou documento ausente ou de outra sessão, 413 para corpo acima do limite, 415 para `Content-Type` incorreto (JSON em `/api/ask`, multipart em `/api/documents`), 422 para PDF que não pode ser indexado, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.
+O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 403 para `POST`/`DELETE` de outra origem (`forbidden`), 404 para página ou documento ausente ou de outra sessão, 413 para corpo acima do limite, 415 para `Content-Type` incorreto (JSON em `/api/ask`, multipart em `/api/documents`), 422 para PDF que não pode ser indexado, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.
 
 ## Proxy e IP do cliente
 
-Com `TRUST_PROXY=true`, o IP do limite vem de `X-Real-IP`; sem ele, de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado.
+Com `TRUST_PROXY=true`, o IP do limite vem de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado.
 
 ## Quando a API recusa
 

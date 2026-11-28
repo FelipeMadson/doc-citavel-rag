@@ -15,25 +15,17 @@ async function readPage(citation: Citation, number: number, signal: AbortSignal)
 }
 
 async function readArticle(citation: Citation, signal: AbortSignal): Promise<Reading> {
-  const page = await readPage(citation, citation.page, signal);
-  if (citation.artigo === undefined) return { page };
+  const pageRequest = readPage(citation, citation.page, signal);
+  if (citation.artigo === undefined) return { page: await pageRequest };
 
-  const { parseNormas } = await import("@/lib/normas/parser");
-  const pages = [page];
-  let parsed = parseNormas(pages).artigos;
-  let article = parsed.find(({ numero }) => numero === citation.artigo);
-
-  while (!article && pages[0]!.page > 1) {
-    pages.unshift(await readPage(citation, pages[0]!.page - 1, signal));
-    parsed = parseNormas(pages).artigos;
-    article = parsed.find(({ numero }) => numero === citation.artigo);
-    if (parsed.some(({ numero }) => numero < citation.artigo!)) break;
-  }
-  while (article && parsed.at(-1) === article && pages.at(-1)!.page < page.pageCount) {
-    pages.push(await readPage(citation, pages.at(-1)!.page + 1, signal));
-    parsed = parseNormas(pages).artigos;
-    article = parsed.find(({ numero }) => numero === citation.artigo);
-  }
+  // Uma requisição devolve o artigo inteiro, já remontado a partir do que foi gravado na indexação.
+  const articleRequest = fetch("/api/documents/" + encodeURIComponent(citation.docId) + "/articles/" + citation.artigo, { signal })
+    .then(async (response) => (response.ok ? ((await response.json()) as { node: Artigo }).node : undefined))
+    .catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      return undefined;
+    });
+  const [page, article] = await Promise.all([pageRequest, articleRequest]);
   return { article, page };
 }
 

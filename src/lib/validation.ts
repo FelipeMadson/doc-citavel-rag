@@ -35,3 +35,9 @@ export function normalizeQuestion(question: string): string {
   }
   return out.replace(/\s+/g, " ").trim();
 }
+
+export const articleParamSchema = z
+  .string({ error: "artigo inválido" })
+  .regex(/^\d+$/, "artigo inválido")
+  .transform(Number)
+  .pipe(z.number().int("artigo deve ser inteiro").min(1, "artigo começa em 1").max(10_000, "artigo fora do limite"));

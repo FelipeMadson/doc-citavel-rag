@@ -23,6 +23,15 @@ export async function deleteExpired(): Promise<number> {
   return rowCount ?? 0;
 }
 
+/** Quantos documentos não vencidos a sessão já tem. */
+export async function countSessionDocuments(sessionHash: string): Promise<number> {
+  const { rows } = await getPool().query<{ n: string }>(
+    "SELECT count(*) AS n FROM documents WHERE session_hash = $1 AND expires_at > now()",
+    [sessionHash],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
 export interface NewPrivateDocument {
   id: string;
   title: string;
@@ -38,6 +47,7 @@ export async function storePrivateDocument(doc: NewPrivateDocument): Promise<voi
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [doc.sessionHash]);
+    // Confere de novo sob o lock: o pré-check da rota é só para não gastar embeddings à toa.
     const { rows } = await client.query<{ n: string }>(
       "SELECT count(*) AS n FROM documents WHERE session_hash = $1 AND expires_at > now()",
       [doc.sessionHash],
@@ -94,7 +104,7 @@ export async function listDocuments(collection: Collection, sessionHash: string 
 export async function deleteOwnDocument(id: string, sessionHash: string | null): Promise<boolean> {
   if (!sessionHash) return false;
   const { rowCount } = await getPool().query(
-    "DELETE FROM documents WHERE id = $1 AND collection = 'minha' AND session_hash = $2",
+    "DELETE FROM documents WHERE id = $1 AND collection = 'minha' AND session_hash = $2 AND expires_at > now()",
     [id, sessionHash],
   );
   return (rowCount ?? 0) > 0;

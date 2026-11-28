@@ -32,10 +32,8 @@ function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
 
 export function clientIp(request: Request): string {
   if (getEnv().TRUST_PROXY !== "true") return "shared";
-  // X-Real-IP (definido pelo proxy) vale primeiro. Senão, X-Forwarded-For lido da direita: o
-  // cliente controla o início da lista, e só as últimas TRUSTED_PROXY_HOPS entradas vêm de proxies seus.
-  const real = request.headers.get("x-real-ip")?.trim();
-  if (real && isIP(real)) return real;
+  // X-Forwarded-For lido da direita: o cliente controla o início da lista, e só as últimas
+  // TRUSTED_PROXY_HOPS entradas vêm de proxies seus. X-Real-IP não é usado (o cliente pode forjá-lo).
   const parts = (request.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
   const ip = parts[parts.length - getEnv().TRUSTED_PROXY_HOPS];
   return ip && isIP(ip) ? ip : "shared";

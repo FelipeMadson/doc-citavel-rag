@@ -3,7 +3,7 @@ import { getPool, toVectorLiteral } from "./db";
 import { embedOne } from "./embeddings";
 import type { NormaNode } from "./normas/parser";
 import { reciprocalRankFusion } from "./rrf";
-import { FULL_TEXT_SQL, VECTOR_PRIVATE_SQL, VECTOR_SQL } from "./search-sql";
+import { FULL_TEXT_SQL, VECTOR_FORCED_SQL, VECTOR_PRIVATE_SQL, VECTOR_SQL } from "./search-sql";
 
 export interface Candidate {
   id: number;
@@ -113,7 +113,7 @@ export async function analyzeTerms(
             max(numnode(to_tsquery('portuguese', t.expr)))::int AS nodes
        FROM unnest($1::text[], $4::text[]) AS t(term, expr), chunks c
        JOIN documents d ON d.id = c.doc_id
-      WHERE c.collection = $2 AND ($2 = 'exemplos' OR (c.session_hash = $3 AND d.expires_at > now()))
+      WHERE c.chunking = d.chunking AND c.collection = $2 AND ($2 = 'exemplos' OR (c.session_hash = $3 AND d.expires_at > now()))
       GROUP BY t.term, t.expr`,
     [terms, collection, sessionHash, terms.map(termExpression)],
   );
@@ -172,7 +172,11 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
       : Promise.resolve<Row[]>([]),
     mode === "text"
       ? Promise.resolve<Row[]>([])
-      : queryVector(pool, collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL, collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection, chunking]),
+      : collection === "minha"
+        ? queryVector(pool, VECTOR_PRIVATE_SQL, [vector, perList, collection, sessionHash])
+        : chunking
+          ? queryVector(pool, VECTOR_FORCED_SQL, [vector, perList, collection, chunking])
+          : queryVector(pool, VECTOR_SQL, [vector, perList, collection]),
   ]);
 
   const byId = new Map<number, Row>();

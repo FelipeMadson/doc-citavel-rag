@@ -17,6 +17,11 @@ describe("pickDestaque", () => {
     expect(pickDestaque(ART17, [])).toBeUndefined();
   });
 
+  it("casa palavra inteira, não pedaço de palavra", () => {
+    expect(pickDestaque("A prova final ocorre em março, o estudante pode estudar em casa.", ["tuda"])).toBeUndefined();
+    expect(pickDestaque("A prova final ocorre em março, o estudante pode estudar em casa.", ["março"])).toBeDefined();
+  });
+
   it("omite quando duas orações empatam", () => {
     expect(pickDestaque("A matrícula é anual, a matrícula é obrigatória.", ["matrícula"])).toBeUndefined();
   });

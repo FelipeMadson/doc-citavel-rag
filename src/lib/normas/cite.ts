@@ -69,8 +69,8 @@ export function pickDestaque(snippet: string, terms: string[]): Destaque | undef
     const inicio = m.index + (raw.length - raw.trimStart().length);
     const fim = m.index + raw.trimEnd().length;
     if (fim - inicio < MIN_DESTAQUE_CHARS) continue;
-    const lower = snippet.slice(inicio, fim).toLowerCase();
-    scored.push({ inicio, fim, hits: terms.filter((t) => lower.includes(t)).length });
+    const words = new Set(snippet.slice(inicio, fim).toLowerCase().split(/[^\p{L}\p{N}]+/u));
+    scored.push({ inicio, fim, hits: terms.filter((t) => words.has(t)).length });
   }
   scored.sort((a, b) => b.hits - a.hits || a.inicio - b.inicio);
   const [best, second] = scored;

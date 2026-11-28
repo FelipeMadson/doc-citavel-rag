@@ -40,8 +40,22 @@ export const MAX_TEXT_CHARS = 1_500_000;
 export const EXTRACT_TIMEOUT_MS = 15_000;
 
 /** Abre o PDF uma única vez, sem copiar o buffer (o chamador não deve reutilizá-lo depois). */
-export async function openPdf(bytes: Uint8Array): Promise<PDFDocumentProxy> {
-  return getDocumentProxy(bytes);
+export async function openPdf(bytes: Uint8Array, timeoutMs = EXTRACT_TIMEOUT_MS): Promise<PDFDocumentProxy> {
+  // isEvalSupported:false evita compilar fontes com eval/new Function; verbosity:0 silencia os avisos do pdf.js.
+  const task = getDocumentProxy(bytes, { isEvalSupported: false, verbosity: 0 } as Parameters<typeof getDocumentProxy>[1]);
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PdfLimitError(`A abertura do PDF passou de ${Math.round(timeoutMs / 1000)} s.`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([task, timeout]);
+  } catch (error) {
+    // Se o timeout venceu, o documento ainda pode abrir depois: fecha para não vazar.
+    void task.then((pdf) => pdf.loadingTask.destroy()).catch(() => undefined);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface ReadOptions {
@@ -65,7 +79,13 @@ export async function readPages(pdf: PDFDocumentProxy, options: ReadOptions = {}
     let total = 0;
     for (let n = 1; n <= pdf.numPages; n++) {
       if (Date.now() > deadline) throw new PdfLimitError(`A leitura do PDF passou de ${Math.round(timeoutMs / 1000)} s.`);
-      const content = await (await pdf.getPage(n)).getTextContent();
+      const page = await pdf.getPage(n);
+      let content;
+      try {
+        content = await page.getTextContent();
+      } finally {
+        page.cleanup();
+      }
       const text = content.items
         .filter((item) => "str" in item && item.str != null)
         .map((item) => ("str" in item ? item.str : "") + ("hasEOL" in item && item.hasEOL ? "\n" : ""))
@@ -145,9 +165,9 @@ export async function insertDocument(client: PoolClient, doc: StoredDocument, pr
   ];
   for (const { c, vector, chunking } of rows) {
     await client.query(
-      `INSERT INTO chunks (doc_id, page, section, position, content, embedding, collection, session_hash, chunking, artigo, label, norma)
-       VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, $9, $10, $11, $12)`,
-      [doc.id, c.page, c.section, c.position, c.content, toVectorLiteral(vector), doc.collection, doc.sessionHash, chunking, c.norma?.artigo ?? null, c.norma?.label ?? null, c.norma ? JSON.stringify(c.norma.node) : null],
+      `INSERT INTO chunks (doc_id, page, section, position, content, embedding, collection, session_hash, chunking, artigo, label, norma, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, $9, $10, $11, $12, $13)`,
+      [doc.id, c.page, c.section, c.position, c.content, toVectorLiteral(vector), doc.collection, doc.sessionHash, chunking, c.norma?.artigo ?? null, c.norma?.label ?? null, c.norma ? JSON.stringify(c.norma.node) : null, chunking === prepared.chunking],
     );
   }
 }

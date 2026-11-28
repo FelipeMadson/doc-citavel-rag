@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  countSessionDocuments,
   deleteExpired,
+  MAX_DOCS_PER_SESSION,
   listDocuments,
   MAX_CHUNKS,
   MAX_PAGES,
@@ -91,6 +93,10 @@ export async function POST(request: Request) {
     }
 
     await deleteExpired();
+    // Cota antes de extrair e gerar embeddings; storePrivateDocument repete a conferência sob o advisory lock.
+    if (newToken === null && (await countSessionDocuments(sessionHash)) >= MAX_DOCS_PER_SESSION) {
+      return apiError(429, "quota_exceeded", "Limite de 3 documentos por sessão. Apague um para enviar outro.");
+    }
 
     // O PDF é aberto uma vez só; os limites valem antes de qualquer embedding.
     let pages: RawPage[];
