@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/lib/db";
 import { apiError, enforceRateLimit, internalError } from "@/lib/http";
+import { sessionHashFrom } from "@/lib/session";
 import { docIdSchema, pageParamSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -23,8 +24,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       `SELECT p.doc_id AS "docId", d.title AS "docTitle", p.page, d.page_count AS "pageCount", p.text
          FROM pages p
          JOIN documents d ON d.id = p.doc_id
-        WHERE p.doc_id = $1 AND p.page = $2`,
-      [id.data, page.data],
+        WHERE p.doc_id = $1 AND p.page = $2
+          AND (d.collection = 'exemplos' OR (d.session_hash = $3 AND d.expires_at > now()))`,
+      [id.data, page.data, sessionHashFrom(request)],
     );
     if (rows.length === 0) return apiError(404, "not_found", "Página ou documento não encontrado.");
     return NextResponse.json(rows[0]);

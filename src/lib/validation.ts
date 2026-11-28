@@ -5,6 +5,7 @@ export const MIN_QUESTION_CHARS = 3;
 
 export const askBodySchema = z
   .object({
+    collection: z.enum(["exemplos", "minha"], { error: 'collection deve ser "exemplos" ou "minha"' }).default("exemplos"),
     question: z
       .string({ error: "question deve ser texto" })
       .transform(normalizeQuestion)
@@ -12,6 +13,10 @@ export const askBodySchema = z
       .max(MAX_QUESTION_CHARS, `A pergunta pode ter no máximo ${MAX_QUESTION_CHARS} caracteres`)),
   })
   .strict();
+
+export const collectionQuerySchema = z
+  .enum(["exemplos", "minha"], { error: 'collection deve ser "exemplos" ou "minha"' })
+  .default("exemplos");
 
 export const docIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "id de documento inválido");
 

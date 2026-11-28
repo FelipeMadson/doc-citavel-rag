@@ -1,7 +1,7 @@
 import { getPool, toVectorLiteral } from "./db";
 import { embedOne } from "./embeddings";
 import { reciprocalRankFusion } from "./rrf";
-import { FULL_TEXT_SQL, VECTOR_SQL } from "./search-sql";
+import { FULL_TEXT_SQL, VECTOR_PRIVATE_SQL, VECTOR_SQL } from "./search-sql";
 
 export interface Candidate {
   id: number;
@@ -48,23 +48,61 @@ export function buildTsQuery(question: string): string {
   return queryTerms(question).join(" | ");
 }
 
+/** Termo presente em mais que esta fração dos trechos da coleção não discrimina nada. */
+const COMMON_TERM_RATIO = 0.1;
+
+/**
+ * Remove da consulta os termos que aparecem em boa parte do conjunto pesquisado (ex.: "trabalho
+ * acadêmico" num manual de trabalhos acadêmicos), para o ranking textual seguir os termos raros.
+ * Mantém a consulta original se sobrar menos de um termo. Funciona para qualquer PDF enviado.
+ */
+export async function discriminativeTerms(
+  terms: string[],
+  collection: "exemplos" | "minha",
+  sessionHash: string | null,
+): Promise<string[]> {
+  if (terms.length < 2) return terms;
+  const { rows } = await getPool().query<{ term: string; df: number; n: number }>(
+    `SELECT t.term,
+            count(*) FILTER (WHERE c.tsv @@ to_tsquery('portuguese', t.term))::int AS df,
+            count(*)::int AS n
+       FROM unnest($1::text[]) AS t(term), chunks c
+      WHERE c.collection = $2 AND ($2 = 'exemplos' OR c.session_hash = $3)
+      GROUP BY t.term`,
+    [terms, collection, sessionHash],
+  );
+  const common = new Set(rows.filter((r) => r.n > 0 && r.df / r.n > COMMON_TERM_RATIO).map((r) => r.term));
+  const kept = terms.filter((t) => !common.has(t));
+  return kept.length > 0 ? kept : terms;
+}
+
 export interface SearchOptions {
   perList?: number;
   top?: number;
   rrfK?: number;
+  /** Coleção consultada (padrão: exemplos). */
+  collection?: "exemplos" | "minha";
+  /** Hash da sessão do visitante; obrigatório para a coleção privada. */
+  sessionHash?: string | null;
 }
 
 export async function hybridSearch(question: string, options: SearchOptions = {}): Promise<Candidate[]> {
-  const { perList = 20, top = 5, rrfK = 60 } = options;
+  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null } = options;
+  if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
-  const tsQuery = buildTsQuery(question);
+  const tsQuery = (await discriminativeTerms(queryTerms(question), collection, sessionHash)).join(" | ");
 
   const [textRows, vectorRows] = await Promise.all([
     tsQuery
-      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList]).then((r) => r.rows)
+      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash]).then((r) => r.rows)
       : Promise.resolve<Row[]>([]),
-    pool.query<Row>(VECTOR_SQL, [vector, perList]).then((r) => r.rows),
+    pool
+      .query<Row>(
+        collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL,
+        collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection],
+      )
+      .then((r) => r.rows),
   ]);
 
   const byId = new Map<number, Row>();

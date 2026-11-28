@@ -5,12 +5,45 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 | Método e rota | Resposta de sucesso |
 | --- | --- |
 | `POST /api/ask` | `{ answer, citations, grounded }` |
-| `GET /api/documents` | `{ documents: [{ id, title, sourceUrl, pageCount }] }` |
+| `POST /api/documents` | `201 { id, title, pageCount, chunkCount }` |
+| `GET /api/documents?collection=exemplos\|minha` | `{ documents: [{ id, title, sourceUrl, pageCount, chunkCount, expiresAt }] }` |
+| `DELETE /api/documents/{id}` | `204` sem corpo |
 | `GET /api/documents/{id}/pages/{page}` | `{ docId, docTitle, page, pageCount, text }` |
+
+## Coleções e sessão
+
+- `exemplos`: os PDFs públicos do corpus. Somente leitura, visível a todos. É o padrão de `collection`.
+- `minha`: documentos enviados pelo visitante. Ficam ligados ao cookie `docrag_session` (`httpOnly`, `SameSite=Lax`, `Secure` em produção, 24 h), criado no primeiro upload. O token tem 32 bytes aleatórios e o banco guarda só o sha256. Sem cookie, `minha` é vazia. Em teste por http (curl em localhost), use `COOKIE_SECURE=false`.
+- Documento de outra sessão responde 404 (leitura de página e exclusão) e nunca aparece em listagem ou busca. `sourceUrl` é `null` nos documentos enviados e `expiresAt` é `null` nos exemplos.
+
+## Enviar um PDF
+
+`POST /api/documents` com `multipart/form-data`: campo `file` (obrigatório) e `title` (opcional, até 120 caracteres; padrão: nome do arquivo). A ingestão é síncrona (extração, chunking, embeddings e índice textual) e a resposta só vem ao final. Um PDF de 145 páginas leva cerca de 12 s.
+
+| Limite | Valor |
+| --- | --- |
+| Arquivo | até 10 MB, deve começar com `%PDF-` |
+| Páginas | até 150 |
+| Trechos gerados | até 2000 |
+| Documentos por sessão | 3 (vencidos não contam) |
+| Uploads por IP | 5 por hora, janela em memória |
+
+| Status | Quando |
+| --- | --- |
+| 201 | Documento indexado |
+| 400 | Sem o campo `file`, arquivo vazio, multipart inválido ou `title` que não é texto |
+| 413 | Arquivo maior que 10 MB |
+| 415 | Não é multipart, ou o arquivo não começa com `%PDF-` |
+| 422 | PDF corrompido ou protegido por senha, mais de 150 páginas, sem texto extraível (escaneado) ou trechos demais |
+| 429 | Mais de 5 uploads por hora (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
+
+## Expiração
+
+Documentos privados expiram 24 h após o envio (`expires_at`). Os vencidos deixam de aparecer em listagem, leitura e busca imediatamente; a remoção física acontece a cada upload e por `npm run cleanup` (agende no cron/Task Scheduler).
 
 ## Perguntar
 
-Envie `{"question":"O que é controladoria conjunta?"}` com `Content-Type: application/json`. A pergunta deve ter entre 3 e 500 caracteres após remover espaços nas pontas. O corpo tem limite de 4 KiB.
+Envie `{"question":"O que é controladoria conjunta?","collection":"exemplos"}` (`collection` é `exemplos` ou `minha`; padrão `exemplos`) com `Content-Type: application/json`. A pergunta deve ter entre 3 e 500 caracteres após remover espaços nas pontas. O corpo tem limite de 4 KiB.
 
 Cada citação inclui `docId`, `docTitle`, `page`, `snippet` e `score`. O score é a similaridade de cosseno arredondada. A interface pode consultar a rota de página pelo identificador e número da citação. O trecho pode ter espaços normalizados ou terminar em reticências.
 
@@ -18,4 +51,4 @@ Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei
 
 ## Erros
 
-O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ausente, 413 para corpo acima do limite, 415 para `Content-Type` diferente de `application/json` em `POST /api/ask`, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.
+O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ou documento ausente ou de outra sessão, 413 para corpo acima do limite, 415 para `Content-Type` incorreto (JSON em `/api/ask`, multipart em `/api/documents`), 422 para PDF que não pode ser indexado, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.

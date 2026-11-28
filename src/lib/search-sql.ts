@@ -6,7 +6,9 @@
  *   $1 = tsquery em OR (ex.: 'dados | pessoais | encarregado')
  *   $2 = embedding da pergunta, literal pgvector ('[0.1,0.2,...]')
  *   $3 = quantos candidatos a lista devolve
- * Parâmetros da busca vetorial: $1 = embedding, $2 = limite.
+ *   $4 = coleção ('exemplos' | 'minha'), $5 = hash da sessão (só vale para 'minha')
+ * Parâmetros da busca vetorial: $1 = embedding, $2 = limite, $3 = coleção, $4 = hash da sessão.
+ * Documentos privados vencidos nunca entram, mesmo antes da limpeza.
  *
  * Ambas devolvem a similaridade de cosseno (1 - distância), usada como pontuação de
  * relevância absoluta para decidir se a resposta está (ou não) nos documentos.
@@ -26,6 +28,8 @@ SELECT c.id,
   JOIN documents d ON d.id = c.doc_id,
        to_tsquery('portuguese', $1) AS q(query)
  WHERE c.tsv @@ q.query
+   AND c.collection = $4
+   AND (c.collection = 'exemplos' OR (c.session_hash = $5 AND d.expires_at > now()))
  ORDER BY text_rank DESC, c.id
  LIMIT $3
 `;
@@ -47,9 +51,32 @@ SELECT n.id,
         SELECT c.id, c.doc_id, c.page, c.section, c.content,
                c.embedding <=> $1::vector AS distance
           FROM chunks c
+         WHERE c.collection = 'exemplos' AND $3 = 'exemplos'
          ORDER BY c.embedding <=> $1::vector
          LIMIT $2
        ) n
   JOIN documents d ON d.id = n.doc_id
  ORDER BY n.distance
+`;
+
+/**
+ * Lista 2 para a coleção privada: o conjunto da sessão é pequeno (até 3 documentos), então a
+ * busca é exata. O CTE materializado impede o planner de usar o HNSW, que perderia vizinhos
+ * ao filtrar depois da varredura do índice.
+ */
+export const VECTOR_PRIVATE_SQL = `
+WITH mine AS MATERIALIZED (
+  SELECT c.id, c.doc_id, c.page, c.section, c.content, d.title AS doc_title,
+         c.embedding <=> $1::vector AS distance
+    FROM chunks c
+    JOIN documents d ON d.id = c.doc_id
+   WHERE c.collection = 'minha' AND $3 = 'minha'
+     AND c.session_hash = $4 AND d.expires_at > now()
+)
+SELECT id, doc_id, doc_title, page, section, content,
+       0::real AS text_rank,
+       1 - distance AS cosine
+  FROM mine
+ ORDER BY distance
+ LIMIT $2
 `;

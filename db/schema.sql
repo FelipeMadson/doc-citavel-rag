@@ -31,3 +31,22 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS chunks_doc_page_idx ON chunks (doc_id, page);
+
+-- Coleções: 'exemplos' (pública, somente leitura) e 'minha' (privada por sessão, expira).
+-- Idempotente: os trechos já indexados passam a pertencer a 'exemplos'.
+ALTER TABLE documents ALTER COLUMN source_url DROP NOT NULL;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS collection   text NOT NULL DEFAULT 'exemplos';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS session_hash text;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS expires_at   timestamptz;
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS collection   text NOT NULL DEFAULT 'exemplos';
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS session_hash text;
+
+DO $$ BEGIN
+  ALTER TABLE documents ADD CONSTRAINT documents_collection_check CHECK (
+    (collection = 'exemplos' AND session_hash IS NULL AND expires_at IS NULL)
+    OR (collection = 'minha' AND session_hash IS NOT NULL AND expires_at IS NOT NULL));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE INDEX IF NOT EXISTS documents_session_idx ON documents (session_hash) WHERE session_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS documents_expires_idx ON documents (expires_at) WHERE expires_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS chunks_scope_idx ON chunks (collection, session_hash);

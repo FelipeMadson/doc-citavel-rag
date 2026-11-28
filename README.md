@@ -1,7 +1,9 @@
 # Doc Citável RAG
 
-Responde a perguntas sobre LGPD e regras acadêmicas do IFB com citações por página. Quando a busca encontra pouca evidência, a aplicação retorna uma recusa.
+**Pergunte ao regulamento da sua instituição.** Envie o PDF de regras da sua escola, empresa ou órgão e faça perguntas em linguagem natural; cada resposta traz a página citada e abre o trecho no contexto. Quando não há evidência no documento, a aplicação recusa em vez de inventar.
 
+- **Seu PDF, sem cadastro:** o upload cria uma coleção privada ligada ao seu navegador (cookie `httpOnly`). Ninguém mais lê, busca ou apaga o que você enviou, e tudo expira em 24 horas.
+- **Exemplos prontos:** a coleção pública traz os guias da ANPD (LGPD) e o regulamento da organização didática do IFB, para testar sem enviar nada.
 - **Busca híbrida:** texto completo (`tsvector`) em português e similaridade vetorial (pgvector, índice HNSW), combinados por Reciprocal Rank Fusion (RRF).
 - **Recusa sem evidência:** quando o melhor trecho não passa do limiar de relevância, a resposta vem com `grounded=false` e sem citações inventadas.
 - **Funciona sem chave:** o modo extrativo usa embeddings locais; OpenAI e Anthropic são opcionais, com fallback para o modo extrativo.
@@ -15,6 +17,25 @@ Responde a perguntas sobre LGPD e regras acadêmicas do IFB com citações por p
 - Qual é o papel do encarregado pelo tratamento de dados? Consulte o guia da ANPD.
 - Como funciona a reabertura de matrícula? Consulte o regulamento do IFB.
 - Qual é a capital da França? A aplicação indica que a resposta não está nos documentos.
+
+## Envie o PDF da sua instituição
+
+```sh
+curl -c cookies.txt -F "file=@regulamento.pdf" -F "title=Regulamento da minha escola" http://localhost:3000/api/documents
+# 201 {"id":"u-…","title":"…","pageCount":145,"chunkCount":417}
+
+curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual o prazo para trancar a matrícula?","collection":"minha"}' http://localhost:3000/api/ask
+```
+
+| Limite | Valor |
+| --- | --- |
+| Tamanho do arquivo | 10 MB, começando com `%PDF-` |
+| Páginas | até 150 |
+| Documentos por sessão | 3 |
+| Uploads por IP | 5 por hora (`UPLOAD_RATE_LIMIT_MAX`) |
+| Validade | 24 h; vencidos somem das consultas e são removidos a cada upload ou por `npm run cleanup` |
+
+Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona; um PDF de 145 páginas e 4 MB levou cerca de 12 s na máquina de desenvolvimento, com o modelo de embeddings ainda frio. O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
 
 ## Interface
 
@@ -58,11 +79,11 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | --- | --- | --- |
 | `npm run lint` | ESLint em todo o projeto | sem erros |
 | `npm run typecheck` | TypeScript estrito (gera os tipos do Next antes) | sem erros |
-| `npm test` | testes unitários e de rota (Vitest) | 38 testes, 4 arquivos |
+| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 56 testes, 5 arquivos |
 | `npm run build` | build de produção do Next.js | compila |
 | `npm run eval` | 10 perguntas contra o banco indexado: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |
 
-Executado em clone limpo, com Postgres real. A avaliação exige o banco com o corpus indexado (`npm run ingest`).
+Executado em clone limpo, com Postgres real. A avaliação exige o banco com o corpus indexado (`npm run ingest`) e roda sobre a coleção `exemplos`. Os testes de upload usam o Postgres do `.env` e são ignorados se ele não estiver acessível.
 
 Consulte o [contrato da API](docs/api.md).
 

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "./env";
 import { RateLimiter } from "./rate-limit";
 
-export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "unsupported_media_type" | "internal_error";
+export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "quota_exceeded" | "internal_error";
 
 export function apiError(status: number, code: ErrorCode, message: string, headers?: Record<string, string>) {
   return NextResponse.json({ error: { code, message } }, { status, headers });
@@ -15,15 +15,16 @@ export function internalError(error: unknown) {
   return apiError(500, "internal_error", "Erro interno. Tente novamente em instantes.");
 }
 
-const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read", RateLimiter> };
+const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read" | "upload", RateLimiter> };
 
-function limiter(kind: "ask" | "read"): RateLimiter {
+function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
   if (!globalForLimiter.__docragLimiters) {
     const env = getEnv();
     const windowMs = env.RATE_LIMIT_WINDOW_SECONDS * 1000;
     globalForLimiter.__docragLimiters = {
       ask: new RateLimiter(env.RATE_LIMIT_MAX, windowMs),
       read: new RateLimiter(env.RATE_LIMIT_MAX * 3, windowMs),
+      upload: new RateLimiter(env.UPLOAD_RATE_LIMIT_MAX, 3_600_000),
     };
   }
   return globalForLimiter.__docragLimiters[kind];
@@ -37,10 +38,10 @@ export function clientIp(request: Request): string {
 }
 
 /** Devolve uma resposta 429 quando o IP estourou o limite; senão, null. */
-export function enforceRateLimit(request: Request, kind: "ask" | "read" = "read") {
+export function enforceRateLimit(request: Request, kind: "ask" | "read" | "upload" = "read") {
   const result = limiter(kind).check(clientIp(request));
   if (result.allowed) return null;
-  return apiError(429, "rate_limited", "Muitas requisições. Aguarde um pouco.", {
+  return apiError(429, "rate_limited", kind === "upload" ? "Limite de envios atingido. Tente novamente mais tarde." : "Muitas requisições. Aguarde um pouco.", {
     "retry-after": String(result.retryAfterSeconds),
   });
 }
@@ -68,4 +69,35 @@ export async function readLimitedBody(request: Request): Promise<string | null> 
   } finally {
     reader.releaseLock();
   }
+}
+
+/** Lê o corpo inteiro até `limit` bytes; null quando excede (sem manter o excedente na memória). */
+export async function readBodyUpTo(request: Request, limit: number): Promise<Uint8Array | null> {
+  if (Number(request.headers.get("content-length")) > limit) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
 }

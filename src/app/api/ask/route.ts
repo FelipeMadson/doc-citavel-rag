@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { composeAnswer } from "@/lib/answer";
 import { apiError, enforceRateLimit, internalError, readLimitedBody } from "@/lib/http";
 import { hybridSearch } from "@/lib/search";
+import { sessionHashFrom } from "@/lib/session";
 import { askBodySchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const question = parsed.data.question;
-    const candidates = await hybridSearch(question);
+    const candidates = await hybridSearch(question, { collection: parsed.data.collection, sessionHash: sessionHashFrom(request) });
     return NextResponse.json(await composeAnswer(question, candidates));
   } catch (error) {
     return internalError(error);

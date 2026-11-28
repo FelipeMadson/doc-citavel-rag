@@ -12,6 +12,9 @@ const schema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   TRUST_PROXY: z.enum(["true", "false"]).default("false"),
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  // Padrão: Secure apenas em produção. Use false para testar via http://localhost com curl.
+  COOKIE_SECURE: z.enum(["true", "false"]).optional(),
 });
 
 export type Env = z.infer<typeof schema>;
