@@ -1,4 +1,5 @@
 import { getEnv } from "./env";
+import { citableUnits, formatCitation, pickUnit, unitSnippet, validateCitation } from "./normas/cite";
 import { queryTerms, type Candidate } from "./search";
 
 export const NOT_FOUND_MESSAGE = "Não encontrei isso nos documentos";
@@ -9,6 +10,10 @@ export interface Citation {
   page: number;
   snippet: string;
   score: number;
+  /** Só nos trechos por artigo: número do artigo, rótulo ("Art. 22, §2º, II") e caminho Capítulo › Seção. */
+  artigo?: number;
+  label?: string;
+  path?: string | null;
 }
 
 export interface AskResult {
@@ -21,6 +26,7 @@ export interface Passage {
   docTitle: string;
   page: number;
   text: string;
+  label?: string;
 }
 
 /** Contrato para geração opcional com LLM. O modo extrativo é o padrão e não precisa de chave. */
@@ -48,7 +54,10 @@ export const LEXICAL_MIN_COSINE = 0.1;
  */
 export function selectEvidence(candidates: Candidate[], minCosine: number): Candidate[] {
   // Termo de conteúdo que não existe em toda a coleção (ex.: "futebol" num manual): o assunto não está lá.
-  if (candidates.some((c) => (c.missingTerms?.length ?? 0) > 0)) return [];
+  // Em trechos por artigo, um termo "ausente" costuma ser flexão que o stemmer não une ("reprovou" x "reprovado"), não
+  // assunto fora da norma; ali a ausência só veta quando nenhum artigo tem semântica forte (cosseno >= STRONG_COSINE).
+  const strongArticle = candidates.slice(0, 2).some((c) => c.norma && c.cosine >= STRONG_COSINE);
+  if (!strongArticle && candidates.some((c) => (c.missingTerms?.length ?? 0) > 0)) return [];
   const strong = (c: Candidate) => c.sectionHit === true && c.allTerms === true;
   return candidates
     .filter((c) => !isTableOfContents(c.content))
@@ -96,21 +105,39 @@ export function pickSnippet(content: string, question: string, maxChars = SNIPPE
   return text.length > maxChars ? `${text.slice(0, maxChars - 1).trimEnd()}…` : text;
 }
 
+/**
+ * Uma citação por trecho. Nos trechos por artigo, a citação é a subunidade (caput, §, inciso, alínea) que mais
+ * casa com a pergunta, e só vale se `validateCitation` achar essa subunidade no artigo e o texto vier dela;
+ * senão é descartada. Os trechos por página seguem como antes.
+ */
 export function buildCitations(evidence: Candidate[], question: string): Citation[] {
-  return evidence.map((c) => ({
-    docId: c.docId,
-    docTitle: c.docTitle,
-    page: c.page,
-    snippet: pickSnippet(c.content, question),
-    score: Math.round(c.cosine * 1000) / 1000,
-  }));
+  const terms = evidence.some((c) => c.norma) ? queryTerms(question) : [];
+  const seen = new Set<string>();
+  const out: Citation[] = [];
+  for (const c of evidence) {
+    const base = { docId: c.docId, docTitle: c.docTitle, score: Math.round(c.cosine * 1000) / 1000 };
+    if (!c.norma) {
+      out.push({ ...base, page: c.page, snippet: pickSnippet(c.content, question) });
+      continue;
+    }
+    const unit = pickUnit(citableUnits(c.norma.node, c.norma.artigo), terms);
+    if (!unit) continue;
+    const snippet = unitSnippet(unit.node.text, SNIPPET_CHARS);
+    if (!validateCitation(c.norma.node, unit.alvo, snippet)) continue;
+    const label = formatCitation(unit.alvo);
+    const key = `${c.docId}|${label}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...base, page: unit.node.pageStart, snippet, artigo: unit.alvo.artigo, label, path: c.section });
+  }
+  return out;
 }
 
 export const extractiveProvider: AnswerProvider = {
   name: "extractive",
   async generate(_question, passages) {
     return passages
-      .map((p, i) => `${i === 0 ? "" : "\n\n"}${p.text} [${p.docTitle}, p. ${p.page}]`)
+      .map((p, i) => `${i === 0 ? "" : "\n\n"}${p.label ? `${p.label}: ` : ""}${p.text} [${p.docTitle}, p. ${p.page}]`)
       .join("");
   },
 };
@@ -218,7 +245,9 @@ export async function composeAnswer(
   if (evidence.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
 
   const citations = buildCitations(evidence, question);
-  const passages: Passage[] = citations.map((c) => ({ docTitle: c.docTitle, page: c.page, text: c.snippet }));
+  // Citação por artigo que não passou na conferência foi descartada; sem nenhuma que sobre, é recusa.
+  if (citations.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+  const passages: Passage[] = citations.map((c) => ({ docTitle: c.docTitle, page: c.page, text: c.snippet, label: c.label }));
 
   let answer: string;
   try {

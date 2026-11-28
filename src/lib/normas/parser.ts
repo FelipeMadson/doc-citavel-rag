@@ -13,7 +13,7 @@ import type { RawPage } from "../chunking";
  *   virada de página continuam no nó certo.
  */
 
-export type NodeKind = "artigo" | "paragrafo" | "inciso" | "alinea";
+export type NodeKind = "artigo" | "paragrafo" | "inciso" | "alinea" | "citacao";
 
 export interface NormaNode {
   kind: NodeKind;
@@ -61,9 +61,14 @@ const PARAGRAFO = new RegExp(`^§\\s*(\\d{1,3})\\s*(?:${ORD}(?![\\p{L}\\d])|\\.)
 const PARAGRAFO_UNICO = /^Par\p{L}{2,6}fo\s+[úu]nico\s*[.\-–:]?\s*(.*)$/iu;
 // Alguns PDFs perdem o "§": "1o O prazo máximo…". Só vale se for o parágrafo esperado na sequência.
 const PARAGRAFO_SEM_SIMBOLO = new RegExp(`^(\\d{1,2})${ORD}\\s+(\\p{Lu}.*)$`, "u");
-const INCISO = /^["“”']?\s*([IVXLC]{1,6})\s*[-–—]\s*(.*)$/u;
+// "I - texto" (IFB) ou "I. texto" (IFCE); a numeração em sequência é o que impede um "I." solto de virar inciso.
+const INCISO = /^["“”']?\s*([IVXLC]{1,6})\s*(?:[-–—]|\.(?=\s))\s*(.*)$/u;
 const ALINEA = /^([a-z])\)\s+(.*)$/u;
 const ESTRUTURAL = /^(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O)\s+([IVXLC]+|[ÚU]NIC[OA])\s*(?:[-–—.:]\s*(.*))?$/iu;
+
+// Norma transcrita entre aspas dentro de outra ("O art. 179 passa a vigorar com a redação: "Art. 179. …").
+const ABRE_CITACAO = /["“]\s*Art\.?\s*\d/;
+const FECHA_CITACAO = /\S["”]\s*$/;
 
 const ROMANOS: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
 
@@ -149,9 +154,20 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
   let lastPar = 0;
   let lastInc = 0;
   let lastAli = 0;
+  let citacao: NormaNode | null = null;
 
   const append = (target: NormaNode, text: string) => {
     target.text = target.text ? `${target.text} ${text}`.trim() : text.trim();
+  };
+  const limpaAspas = (t: string) => t.replace(/^["“]\s*/, "").replace(/(?<=\S)["”]\s*$/, "");
+  /** Texto que cabe ao nó; se abrir uma norma transcrita entre aspas, o resto vira um nó "citacao" filho dele. */
+  const feed = (owner: NormaNode, text: string, page: number) => {
+    const open = ABRE_CITACAO.exec(text);
+    if (!open) return append(owner, text);
+    if (open.index > 0) append(owner, text.slice(0, open.index));
+    citacao = node("citacao", "Citação", limpaAspas(text.slice(open.index)), page);
+    owner.children.push(citacao);
+    if (FECHA_CITACAO.test(text)) citacao = null;
   };
   const touch = (page: number) => {
     for (const n of [art, par, inc, ali]) if (n) n.pageEnd = Math.max(n.pageEnd, page);
@@ -185,6 +201,13 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
       pending.open = false;
     }
 
+    if (citacao && art) {
+      append(citacao, limpaAspas(text));
+      if (FECHA_CITACAO.test(text)) citacao = null;
+      touch(page);
+      continue;
+    }
+
     const estr = ESTRUTURAL.exec(text);
     if (estr && /^\p{Lu}/u.test(text)) {
       const nivel = nivelDe(estr[1] as string);
@@ -209,8 +232,10 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
           flags.push("lacuna");
           avisos.push(`Art. ${last + 1} a ${n - 1} ausente(s) antes do Art. ${n} (p. ${page}).`);
         }
-        art = { ...node("artigo", `Art. ${n}`, am[2] ?? "", page, flags), kind: "artigo", numero: n, estrutura: { ...estrutura } };
+        art = { ...node("artigo", `Art. ${n}`, "", page, flags), kind: "artigo", numero: n, estrutura: { ...estrutura } };
         artigos.push(art);
+        citacao = null;
+        feed(art, am[2] ?? "", page);
         par = inc = ali = null;
         lastPar = lastInc = lastAli = 0;
         continue;
@@ -231,8 +256,9 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
               : null;
       if (newPar) {
         lastPar = pu ? 1 : lastPar + 1;
-        par = node("paragrafo", newPar.label, newPar.rest, page, newPar.flags);
+        par = node("paragrafo", newPar.label, "", page, newPar.flags);
         art.children.push(par);
+        feed(par, newPar.rest, page);
         inc = ali = null;
         lastInc = lastAli = 0;
         if (newPar.flags.length) avisos.push(`${art.label}, ${newPar.label}: "§" ausente no PDF, inferido pela sequência (p. ${page}).`);
@@ -246,8 +272,9 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
         if (v === lastInc + 1 || (lastInc > 0 && v > lastInc && v <= lastInc + 2)) {
           const flags = v === lastInc + 1 ? [] : ["lacuna"];
           if (flags.length) avisos.push(`${art.label}${par ? `, ${par.label}` : ""}: inciso ${im[1]} segue o inciso ${lastInc}; falta o ${lastInc + 1} (p. ${page}).`);
-          inc = node("inciso", im[1] as string, im[2] ?? "", page, flags);
+          inc = node("inciso", im[1] as string, "", page, flags);
           (par ?? art).children.push(inc);
+          feed(inc, im[2] ?? "", page);
           ali = null;
           lastInc = v;
           lastAli = 0;
@@ -258,14 +285,15 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
 
       const lm = ALINEA.exec(text);
       if (lm && inc && (lm[1] as string).charCodeAt(0) - 96 === lastAli + 1) {
-        ali = node("alinea", lm[1] as string, lm[2] ?? "", page);
+        ali = node("alinea", lm[1] as string, "", page);
         inc.children.push(ali);
+        feed(ali, lm[2] ?? "", page);
         lastAli++;
         touch(page);
         continue;
       }
 
-      append(ali ?? inc ?? par ?? art, text);
+      feed(ali ?? inc ?? par ?? art, text, page);
       touch(page);
       continue;
     }

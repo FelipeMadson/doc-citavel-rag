@@ -24,5 +24,15 @@
     "sourceUrl": "https://ifb.edu.br/attachments/article/30164/NOVAodp.pdf",
     "sha256": "d7a0a4692abba4cbde3ff949276811bd05712491ce818b0c5e8a96eb7a1ac1d3",
     "license": "Ato normativo de instituição pública federal, conteúdo público"
+  },
+  {
+    "id": "ifce-regimento-geral",
+    "title": "Regimento Geral do IFCE (Resolução CONSUP/IFCE nº 206/2024)",
+    "file": "ifce-regimento-geral.pdf",
+    "sourceUrl": "https://portal.ifce.edu.br/documents/22835/Regimento_Geral_do_IFCE.pdf",
+    "sha256": "80a23d1732c304d4282317cdd071a1e949d5ea34d49503829a7aa6a5b5be2f8f",
+    "license": "Ato normativo de instituição pública federal, conteúdo público",
+    "ingest": false,
+    "note": "Só para medir a cobertura do parser (tem cabeçalho e rodapé reais); não entra no índice nem na avaliação."
   }
 ]

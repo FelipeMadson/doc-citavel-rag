@@ -9,14 +9,20 @@ import { locate, parseNormas, type NormaNode } from "../src/lib/normas/parser";
  * Total real: o texto termina em "Art. 105" e a numeração é contínua (conferido lendo o PDF inteiro).
  * A citação do "Art. 179" do Regimento, transcrita dentro do Art. 104, não conta como artigo da norma.
  */
-const TOTAL_REAL_ARTIGOS = 105;
-const PDF = "data/ifb-odp-graduacao.pdf";
+const DOCS = [
+  { id: "IFB (regulamento de graduação)", pdf: "data/ifb-odp-graduacao.pdf", total: 105, gabarito: true },
+  // Regimento Geral do IFCE: 129 artigos contínuos ("Art.129" é o último), cabeçalho e rodapé reais em todas as páginas.
+  { id: "IFCE (Regimento Geral)", pdf: "data/ifce-regimento-geral.pdf", total: 129, gabarito: false },
+];
 
 function count(node: NormaNode, kind: NormaNode["kind"]): number {
   return node.children.reduce((n, c) => n + count(c, kind), node.kind === kind ? 1 : 0);
 }
 
-async function main() {
+async function cobertura(doc: (typeof DOCS)[number]) {
+  const { pdf: PDF, total: TOTAL_REAL_ARTIGOS } = doc;
+  console.log(`
+=== ${doc.id} ===`);
   if (!existsSync(PDF)) throw new Error(`Falta ${PDF}. Rode npm run download.`);
   const pages = await readPages(await openPdf(new Uint8Array(await readFile(PDF))));
   const norma = parseNormas(pages);
@@ -34,6 +40,10 @@ async function main() {
   console.log(`Avisos do parser (${norma.avisos.length}):`);
   for (const w of norma.avisos) console.log(`  - ${w}`);
 
+  if (!doc.gabarito) {
+    if (certos.size !== TOTAL_REAL_ARTIGOS) process.exitCode = 1;
+    return;
+  }
   // Gabarito do eval: o artigo, o parágrafo e o inciso existem e ocupam a página declarada?
   let achados = 0;
   let naPagina = 0;
@@ -55,6 +65,10 @@ async function main() {
   console.log(`\nGabarito x parser: ${achados}/${questoes.length} citações localizadas, ${naPagina}/${questoes.length} na página declarada`);
   for (const f of falhas) console.log(`  - ${f}`);
   if (certos.size !== TOTAL_REAL_ARTIGOS || falhas.length > 0) process.exitCode = 1;
+}
+
+async function main() {
+  for (const d of DOCS) await cobertura(d);
 }
 
 main().catch((error: Error) => {

@@ -1,5 +1,7 @@
+import type { Pool } from "pg";
 import { getPool, toVectorLiteral } from "./db";
 import { embedOne } from "./embeddings";
+import type { NormaNode } from "./normas/parser";
 import { reciprocalRankFusion } from "./rrf";
 import { FULL_TEXT_SQL, VECTOR_PRIVATE_SQL, VECTOR_SQL } from "./search-sql";
 
@@ -20,6 +22,8 @@ export interface Candidate {
   allTerms?: boolean;
   /** Termos da pergunta que não existem em nenhum trecho da coleção pesquisada (ex.: "futebol" num manual). */
   missingTerms?: string[];
+  /** Só nos trechos por artigo. */
+  norma?: { artigo: number; label: string; node: NormaNode };
 }
 
 interface Row {
@@ -29,6 +33,9 @@ interface Row {
   page: number;
   section: string | null;
   content: string;
+  artigo: number | null;
+  label: string | null;
+  norma: NormaNode | null;
   text_rank: number;
   section_hit: boolean;
   all_terms: boolean;
@@ -127,10 +134,29 @@ export interface SearchOptions {
   sessionHash?: string | null;
   /** Usa só uma das listas (para avaliação); o padrão é a fusão RRF das duas. */
   mode?: "hybrid" | "vector" | "text";
+  /** Força um chunking nos documentos que têm os dois (para avaliação); o padrão é o de cada documento. */
+  chunking?: "pagina" | "artigo";
+}
+
+/** HNSW filtra depois de varrer o índice; com dois chunkings no banco, uma varredura mais larga evita perder vizinhos. */
+async function queryVector(pool: Pool, sql: string, params: unknown[]): Promise<Row[]> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL hnsw.ef_search = 200");
+    const { rows } = await client.query<Row>(sql, params);
+    await client.query("COMMIT");
+    return rows;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function hybridSearch(question: string, options: SearchOptions = {}): Promise<Candidate[]> {
-  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null, mode = "hybrid" } = options;
+  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null, mode = "hybrid", chunking = null } = options;
   if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
@@ -142,16 +168,11 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
 
   const [textRows, vectorRows] = await Promise.all([
     tsQuery && mode !== "vector"
-      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery]).then((r) => r.rows)
+      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery, chunking]).then((r) => r.rows)
       : Promise.resolve<Row[]>([]),
     mode === "text"
       ? Promise.resolve<Row[]>([])
-      : pool
-          .query<Row>(
-            collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL,
-            collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection],
-          )
-          .then((r) => r.rows),
+      : queryVector(pool, collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL, collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection, chunking]),
   ]);
 
   const byId = new Map<number, Row>();
@@ -185,6 +206,7 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
       sectionHit: sectionHits.has(f.id),
       allTerms: allTerms.has(f.id),
       missingTerms: missing,
+      ...(row.norma && row.artigo != null ? { norma: { artigo: row.artigo, label: row.label ?? `Art. ${row.artigo}`, node: row.norma } } : {}),
     };
   });
 }

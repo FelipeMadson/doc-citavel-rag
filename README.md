@@ -85,11 +85,11 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | --- | --- | --- |
 | `npm run lint` | ESLint em todo o projeto | sem erros |
 | `npm run typecheck` | TypeScript estrito (gera os tipos do Next antes) | sem erros |
-| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 98 testes passam e 1 é ignorado, em 7 arquivos |
+| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 106 testes passam e 1 é ignorado (os de upload, sem Postgres acessível), em 8 arquivos |
 | `npm run build` | build de produção do Next.js | compila |
-| `npm run eval` | Linha de base aberta: 49 perguntas de aluno com gabarito (artigo, parágrafo, inciso, página) e 10 fora do documento, comparando só vetor, só tsvector e híbrido RRF. Grava `eval/resultados.md` | veja [eval/resultados.md](eval/resultados.md) |
+| `npm run eval` | Linha de base aberta: 49 perguntas de aluno com gabarito (artigo, parágrafo, inciso, página) e 10 fora do documento, comparando só vetor, só tsvector, híbrido RRF e híbrido com chunk por artigo, com separação desenvolvimento/teste e acerto de citação por artigo e subunidade. Grava `eval/resultados.md` | veja [eval/resultados.md](eval/resultados.md) |
 | `npm run eval:regression` | As 10 perguntas de regressão do índice de exemplos: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |
-| `npm run normas:cobertura` | Protótipo do parser hierárquico (Art., §, inciso, alínea) no regulamento do IFB: artigos detectados contra o total real e conferência do gabarito | 105/105 artigos |
+| `npm run normas:cobertura` | Parser hierárquico (Art., §, inciso, alínea) no regulamento do IFB e no Regimento do IFCE (com cabeçalho e rodapé reais): artigos detectados contra o total real e conferência do gabarito | IFB 105/105, IFCE 129/129 |
 | `EVAL_LOCAL_FILE=… npm run eval:local` | Avalia um PDF seu, que não vai para o repositório: o JSON `{pdf, questions:[{question, pages}]}` (`pages: null` espera recusa) fica fora do versionamento (`eval-local*.json`, `*.local.json`) | todas corretas |
 
 Executado em clone limpo, com Postgres real. A avaliação exige o banco com o corpus indexado (`npm run ingest`) e roda sobre a coleção `exemplos`. Os testes de upload usam o Postgres do `.env` e são ignorados se ele não estiver acessível.

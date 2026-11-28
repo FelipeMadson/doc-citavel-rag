@@ -13,6 +13,8 @@ const sourceSchema = z.array(
     file: z.string().min(1),
     sourceUrl: z.url({ protocol: /^https?$/ }),
     license: z.string(),
+    /** false: o PDF só serve para medir o parser (npm run normas:cobertura) e não entra no índice. */
+    ingest: z.boolean().default(true),
   }),
 );
 
@@ -27,7 +29,7 @@ async function ingestOne(source: z.infer<typeof sourceSchema>[number], dataDir: 
   if (!FORCE && existing.rows[0]?.sha256 === sha256) return `${source.id}: sem mudanças (hash igual), ignorado`;
 
   const pages = await extractPages(bytes);
-  const prepared = await prepareDocument(pages);
+  const prepared = await prepareDocument(pages, undefined, { withBaseline: true });
 
   const client = await pool.connect();
   try {
@@ -45,13 +47,13 @@ async function ingestOne(source: z.infer<typeof sourceSchema>[number], dataDir: 
   } finally {
     client.release();
   }
-  return `${source.id}: ${pages.length} páginas, ${prepared.chunks.length} trechos indexados`;
+  return `${source.id}: ${pages.length} páginas, ${prepared.chunks.length} trechos indexados (chunking por ${prepared.chunking === "artigo" ? "artigo" : "página"})`;
 }
 
 async function main() {
   const dataDir = path.join(process.cwd(), "data");
   const sources = sourceSchema.parse(JSON.parse(await readFile(path.join(dataDir, "sources.json"), "utf8")));
-  for (const source of sources) console.info(await ingestOne(source, dataDir));
+  for (const source of sources.filter((s) => s.ingest)) console.info(await ingestOne(source, dataDir));
 }
 
 main()

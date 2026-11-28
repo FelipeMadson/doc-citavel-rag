@@ -50,3 +50,12 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE INDEX IF NOT EXISTS documents_session_idx ON documents (session_hash) WHERE session_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS documents_expires_idx ON documents (expires_at) WHERE expires_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS chunks_scope_idx ON chunks (collection, session_hash);
+
+-- Chunking por artigo: normas (Art., §, inciso) viram um trecho por artigo, com o rótulo e a árvore para conferir a citação.
+-- 'pagina' é o fallback para textos sem estrutura normativa. documents.chunking diz qual vale na busca.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS chunking text NOT NULL DEFAULT 'pagina';
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS chunking text NOT NULL DEFAULT 'pagina';
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS artigo   integer;
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS label    text;
+ALTER TABLE chunks    ADD COLUMN IF NOT EXISTS norma    jsonb;
+CREATE INDEX IF NOT EXISTS chunks_doc_artigo_idx ON chunks (doc_id, artigo) WHERE artigo IS NOT NULL;

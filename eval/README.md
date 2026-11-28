@@ -6,13 +6,14 @@ Conjunto versionado para medir se o sistema devolve o trecho certo de um regulam
 - **Perguntas:** [`perguntas.jsonl`](perguntas.jsonl), 59 linhas, uma pergunta por linha.
   - `q01`–`q49`: perguntas com resposta no regulamento.
   - `r01`–`r10`: perguntas de aluno sem resposta nos três documentos indexados (mensalidade, auxílio, estágio, vestibular, salário…). A resposta correta é recusar.
+- **Divisão:** cada pergunta tem `split`: `dev` (15, usadas para ajustar limiar e recusa) ou `teste` (44, só medidas). O número a citar é o do teste; `npm run eval -- --split=dev` roda só as de desenvolvimento.
 - **Resultados:** [`resultados.md`](resultados.md), com data e commit do código medido.
 
 ## Formato
 
 ```json
-{"id":"q22","pergunta":"Em quantos dias úteis tenho que escolher uma das duas vagas…","documento":"ifb-odp-graduacao","gabarito":{"artigo":22,"paragrafo":"1","inciso":null,"paginas":[11]}}
-{"id":"r03","pergunta":"Quantas horas de estágio preciso cumprir no curso de Sistemas para Internet?","documento":null,"gabarito":null,"recusa":true}
+{"id":"q22","pergunta":"Em quantos dias úteis tenho que escolher uma das duas vagas…","documento":"ifb-odp-graduacao","gabarito":{"artigo":22,"paragrafo":"1","inciso":null,"paginas":[11]},"split":"teste"}
+{"id":"r03","pergunta":"Quantas horas de estágio preciso cumprir no curso de Sistemas para Internet?","documento":null,"gabarito":null,"recusa":true,"split":"dev"}
 ```
 
 `paginas` são índices do PDF (1 = primeira página do arquivo), não a numeração impressa. Mais de uma página quando o trecho que responde atravessa a virada. `paragrafo` pode ser `"único"`; `inciso: "I-IX"` indica o intervalo de incisos do caput.
@@ -31,10 +32,11 @@ Para cada pergunta com gabarito, o script pede os 5 melhores trechos a cada modo
 | --- | --- |
 | recall@k (k = 1, 3, 5) | algum dos k primeiros trechos é do documento certo **e** está numa das `paginas` do gabarito |
 | citou a página certa | o sistema respondeu (passou pelo limiar de evidência) e alguma citação final aponta para uma das `paginas` |
+| citou o artigo / a subunidade certa | só na variante por artigo: a citação traz o rótulo (ex.: Art. 22, §2º, II) e ele é o do gabarito (ou está dentro dele); a citação é conferida por código contra a árvore do artigo |
 | respondeu quando havia resposta | o sistema não recusou |
 | recusa correta | nas perguntas `r*`, o sistema recusou (`grounded = false`) |
 
-Os trechos são devolvidos já ordenados; o ranking considera os três PDFs de exemplo juntos, então um trecho de outro documento no topo conta como erro. A resposta é a extrativa, sem LLM, para a medida ser determinística e sem custo. Pontuação é por página, não por artigo: a citação por artigo está em construção (`src/lib/normas/`).
+Os trechos são devolvidos já ordenados; o ranking considera os três PDFs de exemplo juntos, então um trecho de outro documento no topo conta como erro. A resposta é a extrativa, sem LLM, para a medida ser determinística e sem custo. A quarta variante, "híbrido + chunk por artigo", usa o chunking que vale em cada documento (artigo no regulamento do IFB) e é a que a API usa; as três primeiras fixam o chunking por página.
 
 ## Rodar
 
@@ -42,6 +44,7 @@ Os trechos são devolvidos já ordenados; o ranking considera os três PDFs de e
 npm run download && npm run ingest   # corpus no Postgres (ver README principal)
 npm run eval                         # imprime a tabela e grava eval/resultados.md
 npm run eval -- --dry                # só imprime
+npm run eval -- --split=dev          # só as perguntas de desenvolvimento (não grava)
 npm run eval -- "pergunta livre"     # candidatos de cada modo para uma pergunta
 npm run normas:cobertura             # parser hierárquico + conferência do gabarito
 ```
@@ -49,5 +52,6 @@ npm run normas:cobertura             # parser hierárquico + conferência do gab
 ## Limites
 
 - 49 perguntas dão margem de erro grande: um acerto vale ~2 pontos percentuais. Compare modos entre si, não decimais.
-- Um documento só. O gabarito não mede generalização para outras normas.
+- Um documento no gabarito. O segundo PDF (IFCE) só mede a cobertura do parser, não a recuperação.
+- O gabarito não teve revisão humana. O limiar e a divisão do chunking (700 caracteres, preâmbulo fora) foram escolhidos depois de ver erros também do teste, então o teste não é totalmente intocado.
 - As perguntas fora do documento são fáceis de reconhecer como fora do tema; não há ainda casos adversariais (pergunta quase dentro do assunto).

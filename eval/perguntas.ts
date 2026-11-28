@@ -18,6 +18,8 @@ export const questionSchema = z.object({
     .nullable(),
   /** true: a resposta correta é recusar. */
   recusa: z.boolean().optional(),
+  /** 'dev': usadas para ajustar limiar e recusa. 'teste': só medidas, nunca olhadas ao ajustar. */
+  split: z.enum(["dev", "teste"]),
 });
 
 export type EvalQuestion = z.infer<typeof questionSchema>;

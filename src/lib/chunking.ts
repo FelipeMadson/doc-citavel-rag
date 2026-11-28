@@ -3,11 +3,21 @@ export interface RawPage {
   text: string;
 }
 
+/** Preenchido nos trechos por artigo: o artigo (ou o grupo de subunidades dele) como árvore, para citar e conferir. */
+export interface NormaInfo {
+  artigo: number;
+  /** "Art. 22" ou "Art. 13 (I a V)". */
+  label: string;
+  node: import("./normas/parser").NormaNode;
+}
+
 export interface Chunk {
   page: number;
   section: string | null;
   position: number;
   content: string;
+  /** Ausente nos trechos por página (fallback para textos sem estrutura normativa). */
+  norma?: NormaInfo;
 }
 
 export interface ChunkOptions {
