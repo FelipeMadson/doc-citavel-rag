@@ -30,7 +30,8 @@ a { color: var(--link); text-underline-offset: .25em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: fixed; left: 16px; top: -80px; z-index: 50; padding: 12px; background: var(--amber); color: var(--ink); }
 .skip:focus { top: 12px; }
-.workspace { width: min(1264px, calc(100% - 96px)); margin: auto; padding-bottom: 48px; }
+.workspace, .masthead { width: min(1264px, calc(100% - 96px)); margin: auto; }
+.workspace { padding-bottom: 48px; }
 .masthead { display: flex; align-items: center; justify-content: space-between; min-height: 76px; gap: 12px; border-bottom: 1px solid var(--line); }
 .wordmark { display: flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -.04em; }
 .wordmark-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--amber); color: var(--ink); font: 700 .75rem var(--mono); }
@@ -53,7 +54,7 @@ textarea:focus-visible { outline: none; }
 .primary span { display: inline-block; margin-left: 8px; transition: transform 180ms var(--ease); }
 .primary:not(:disabled):hover { background: #ffe37e; transform: translateY(-2px); }
 .primary:not(:disabled):hover span { transform: translate(2px, -2px); }
-.primary:disabled { cursor: default; }
+.primary:disabled { background: #2a2a32; color: #a1a1aa; border-color: #3f3f46; cursor: default; }
 .form-hint { align-self: center; margin: 0 auto 0 4px; color: var(--muted); font-size: .75rem; }
 .secondary { background: var(--raised); color: var(--text); border-color: #55555e; }
 .section-label { margin: 0; color: var(--muted); font: 600 .75rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
@@ -91,11 +92,12 @@ textarea:focus-visible { outline: none; }
 .result { position: relative; width: min(100%, 790px); min-width: 0; scroll-margin-top: 20px; }
 .result-title { margin: 8px 0 20px; font: 500 clamp(2rem, 3.6vw, 3.4rem)/1 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .passages li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.passages li[data-current="true"] { border-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
 .passages li + li { margin-top: 8px; }
 blockquote, .answer { margin: 0; font: 400 1.25rem/1.45 var(--display); overflow-wrap: anywhere; }
 .answer { max-width: 65ch; white-space: pre-wrap; }
 .chip, .page-chip { min-height: 32px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; background: var(--amber); color: var(--ink); font: 700 .75rem var(--mono); vertical-align: middle; }
-.chip { position: relative; }
+.chip, .page-chip { position: relative; z-index: 1; }
 .citation-morph { position: absolute; inset: 0; pointer-events: none; }
 .chip:hover, .chip[aria-pressed="true"] { background: #ffe891; }
 .chip-missing { color: var(--muted); font: .75rem var(--mono); }
@@ -145,6 +147,8 @@ blockquote, .answer { margin: 0; font: 400 1.25rem/1.45 var(--display); overflow
 mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 100% no-repeat; color: var(--ink); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; animation: ink 460ms 120ms var(--ease) forwards; }
 .reader-footer { border-top: 1px solid #dedbd2; }
 .close-reader { color: var(--ink); background: transparent; border-color: #c9c4ba; }
+.back-to-answer { padding: 0; border: 0; background: transparent; color: #174baa; text-decoration: underline; text-underline-offset: .25em; }
+.reader-backdrop { position: fixed; inset: 0; z-index: 19; background: rgb(0 0 0 / 60%); }
 .close-reader:hover { background: #e9e5db; }
 .drawer-handle { display: none; }
 @keyframes sweep { 0%, 14% { transform: scaleX(0); opacity: 1; } 35%, 80% { transform: scaleX(1); opacity: 1; } 95%, 100% { transform: scaleX(1); opacity: 0; } }
@@ -152,13 +156,20 @@ mark { background: linear-gradient(var(--amber), var(--amber)) left center / 0 1
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -80% 0; } }
 @keyframes ink { to { background-size: 100% 100%; } }
 @media (min-width: 860px) {
-  .intro-grid { min-height: min(760px, calc(100svh - 224px)); }
+  .intro-grid { align-items: start; padding: clamp(28px, 3.5vw, 44px) 0 32px; }
+  .hero-art { align-self: center; }
+  .reader-footer { justify-content: flex-end; }
+  .back-to-answer { display: none; }
   .desk-reading { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
   .reader { position: sticky; top: 16px; }
 }
 @media (max-width: 859px) {
-  .workspace { width: min(620px, calc(100% - 36px)); }
+  .workspace, .masthead { width: min(620px, calc(100% - 36px)); }
   .masthead { min-height: 58px; }
+  .examples { display: flex; flex-wrap: wrap; }
+  .examples .section-label { flex-basis: 100%; }
+  .example { padding: 8px 12px; }
+  .chip, .page-chip { min-width: 44px; min-height: 44px; padding: 6px 12px; }
   .intro-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 34px 0 16px; }
   h1 { font-size: clamp(3rem, 10.6vw, 5rem); }
   .intro > p { margin: 14px 0 16px; font-size: .875rem; }
