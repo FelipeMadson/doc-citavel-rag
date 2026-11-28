@@ -125,10 +125,12 @@ export interface SearchOptions {
   collection?: "exemplos" | "minha";
   /** Hash da sessão do visitante; obrigatório para a coleção privada. */
   sessionHash?: string | null;
+  /** Usa só uma das listas (para avaliação); o padrão é a fusão RRF das duas. */
+  mode?: "hybrid" | "vector" | "text";
 }
 
 export async function hybridSearch(question: string, options: SearchOptions = {}): Promise<Candidate[]> {
-  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null } = options;
+  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null, mode = "hybrid" } = options;
   if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
@@ -139,15 +141,17 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
   const sectionQuery = terms.filter((t) => !/\d/.test(t)).map(termExpression).join(" | ");
 
   const [textRows, vectorRows] = await Promise.all([
-    tsQuery
+    tsQuery && mode !== "vector"
       ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery]).then((r) => r.rows)
       : Promise.resolve<Row[]>([]),
-    pool
-      .query<Row>(
-        collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL,
-        collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection],
-      )
-      .then((r) => r.rows),
+    mode === "text"
+      ? Promise.resolve<Row[]>([])
+      : pool
+          .query<Row>(
+            collection === "minha" ? VECTOR_PRIVATE_SQL : VECTOR_SQL,
+            collection === "minha" ? [vector, perList, collection, sessionHash] : [vector, perList, collection],
+          )
+          .then((r) => r.rows),
   ]);
 
   const byId = new Map<number, Row>();
