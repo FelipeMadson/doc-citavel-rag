@@ -53,13 +53,15 @@ npm run normas:cobertura             # parser hierárquico + conferência do gab
 
 O conjunto `teste` **está contaminado**: seus erros foram vistos antes de duas decisões estruturais (trecho de no máximo 700 caracteres, porque o embedding só lê ~128 tokens, e a exclusão do preâmbulo do índice). O limiar `STRONG_COSINE_ARTIGO` (0,65) foi ajustado depois, olhando só as 15 perguntas `dev`, e o teste foi rodado uma única vez com ele (resultado em [`resultados.md`](resultados.md)). Mesmo assim, o número do teste é otimista e não é uma estimativa limpa de generalização. O 0,65 também fica a 0,013 de distância do cosseno de r03 (0,637): é um ajuste fino a uma pergunta, não uma margem folgada.
 
-Para uma medida limpa existe [`perguntas-holdout.jsonl`](perguntas-holdout.jsonl), **vazio de propósito**: as perguntas devem ser escritas por uma pessoa (o Felipe), sem olhar o índice nem os erros acima, e só rodadas uma vez, no fim. Formato: o mesmo de `perguntas.jsonl`, uma linha por pergunta, com `"split":"holdout"`, ids `h01`, `h02`… e gabarito (`artigo`, `paragrafo`, `inciso`, `paginas`) conferido com `npm run normas:cobertura`.
+Para uma medida limpa existe [`perguntas-holdout.jsonl`](perguntas-holdout.jsonl). Formato: o mesmo de `perguntas.jsonl`, uma linha por pergunta, com `"split":"holdout"`, ids `h01`, `h02`… e gabarito (`artigo`, `paragrafo`, `inciso`, `paginas`) conferido com `npm run normas:cobertura`.
 
 ```json
 {"id":"h01","pergunta":"…","documento":"ifb-odp-graduacao","gabarito":{"artigo":0,"paragrafo":null,"inciso":null,"paginas":[1]},"split":"holdout"}
 ```
 
-Execute `npm run eval -- --split=holdout` após preencher o arquivo. O comando publica só as métricas agregadas e falha se o conjunto estiver vazio. Para repetir a regressão histórica sem exibir o gabarito, execute `npm run eval -- --split=teste --resumo`.
+16 perguntas (28/11/2026): 12 com gabarito, escritas lendo o texto extraído do PDF do regulamento (artigos sem pergunta em `perguntas.jsonl`), sem rodar a busca nem olhar nenhuma saída do sistema antes de fechar o gabarito; e 4 de recusa, duas delas adversariais de propósito (vocabulário parecido com um artigo real, para testar o limiar). O gabarito foi congelado (commit `8fc1cbb`) só depois de conferido contra o parser (`locate`), antes da primeira execução. Resultado e limites em [`resultados.md`](resultados.md#holdout-medição-independente).
+
+Execute `npm run eval -- --split=holdout` para repetir. O comando publica só as métricas agregadas e falha se o conjunto estiver vazio. Para repetir a regressão histórica sem exibir o gabarito, execute `npm run eval -- --split=teste --resumo`.
 
 ## Limites
 

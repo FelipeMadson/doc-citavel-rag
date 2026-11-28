@@ -61,3 +61,41 @@ recall@k = um trecho que cobre a página do gabarito aparece entre os k primeiro
 | q41 | O professor tem prazo para devolver as notas das avaliações? | Art. 64, VII (p. 24) | respondeu (top: Art. 30 (§ 1º), Art. 24, Art. 22 (§ 2º a § 3º)) |
 
 Reprodução: `npm run download && npm run db:migrate && npm run ingest -- --force && npm run eval`.
+
+## Holdout: medição independente
+
+Data: 2026-11-28 · commit do código medido: `ea65765` (base), gabarito congelado no commit `8fc1cbb` antes de qualquer execução.
+
+16 perguntas novas em [`perguntas-holdout.jsonl`](perguntas-holdout.jsonl): 12 com gabarito (artigo, parágrafo/inciso quando existe, página) e 4 fora do documento, com recusa esperada. As perguntas foram escritas lendo o texto extraído do PDF do regulamento (artigos ainda não usados em `perguntas.jsonl`), sem rodar a busca nem olhar nenhuma saída do sistema antes de fechar o gabarito. Cada citação foi conferida contra o parser hierárquico (`locate`), 12/12 localizadas e na página declarada, antes da primeira execução. Reprodução: `npm run eval -- --split=holdout`.
+
+| Variante | recall@1 | recall@3 | recall@5 | citou a página certa | citou o artigo certo | citou a subunidade certa | respondeu quando havia resposta | recusa correta |
+|---|---|---|---|---|---|---|---|---|
+| Só vetor (página) | 58.3% (7/12) | 83.3% (10/12) | 83.3% (10/12) | 16.7% (2/12) | n/a | n/a | 16.7% (2/12) | 100.0% (4/4) |
+| Só tsvector (página) | 41.7% (5/12) | 91.7% (11/12) | 91.7% (11/12) | 25.0% (3/12) | n/a | n/a | 25.0% (3/12) | 50.0% (2/4) |
+| Híbrido RRF (página) | 66.7% (8/12) | 91.7% (11/12) | 100.0% (12/12) | 25.0% (3/12) | n/a | n/a | 25.0% (3/12) | 50.0% (2/4) |
+| Híbrido + chunk por artigo (o que a API usa) | 75.0% (9/12) | 100.0% (12/12) | 100.0% (12/12) | 83.3% (10/12) | 75.0% (9/12) | 50.0% (6/12) | 83.3% (10/12) | 50.0% (2/4) |
+
+### Busca geral x busca por documento (`docId`)
+
+A API aceita restringir a busca a um documento (campo `docId`, usado quando o usuário seleciona um PDF no menu). Rodei as 12 perguntas com gabarito das duas formas: busca geral (3 documentos competindo) e busca restrita ao `ifb-odp-graduacao`. Resultado idêntico nas duas:
+
+| Métrica | Busca geral | Busca por `docId` |
+|---|---|---|
+| citou o artigo certo | 75.0% (9/12) | 75.0% (9/12) |
+| citou a subunidade certa | 50.0% (6/12) | 50.0% (6/12) |
+| respondeu quando havia resposta | 83.3% (10/12) | 83.3% (10/12) |
+| citou fonte fora do documento esperado | 0/12 | 0/12 |
+
+Com só 3 documentos no acervo e nenhuma das 12 perguntas competindo de verdade com os outros dois (LGPD/ANPD), restringir por `docId` não mudou nada aqui: a busca geral já não confundia documento. O ganho do `docId` deve aparecer quando o acervo tiver documentos no mesmo assunto (dois regulamentos de graduação, por exemplo) — caso não coberto por este holdout.
+
+### Onde errou
+
+- **Recusa (2/4 falharam):** "Qual é o valor da bolsa permanência que o IFB paga?" e "Qual é a nota de corte do SISU para entrar no meu curso?" foram respondidas em vez de recusadas. Nos dois casos o sistema achou um artigo de vocabulário parecido (Art. 69, sobre rendimento acadêmico; Art. 19/51, sobre ingresso e nota de aprovação) com cosseno acima do limiar (0,54–0,63) — são perguntas adversariais de propósito, criadas para testar o limite do limiar, não erros aleatórios.
+- **Artigo certo (3/12 falharam):** não investigado a fundo por escopo deste gate; ver `npm run eval -- "<pergunta>"` para o detalhe de cada uma.
+
+### Limites desta medição
+
+- 12 perguntas com gabarito: cada acerto vale ~8 pontos percentuais, margem de erro grande.
+- Testadas só contra o regulamento do IFB (único documento do acervo com artigos); a comparação `docId` não teve chance de mostrar diferença porque não há dois documentos do mesmo assunto no acervo de exemplo.
+- 2 das 4 recusas foram escolhidas sabendo que colidiam em vocabulário com o regulamento (bolsa→rendimento, SISU→ingresso), então a taxa de recusa correta (50%) é mais pessimista que a do conjunto de regressão (`teste`, 100%), que não tinha esse cuidado adversarial — não são comparáveis diretamente.
+- Gabarito sem revisão humana: conferido só contra o parser (localização e página), não contra uma segunda leitura independente da pergunta.
