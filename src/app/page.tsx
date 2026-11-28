@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, LazyMotion, MotionConfig, useDragControls, useIsPresent, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import type { AskResult, Citation } from "@/lib/answer";
 import { formatExcerpt, splitAnswer, splitHighlight } from "@/lib/highlight";
 
 const easeOut = [0.16, 1, 0.3, 1] as const;
-const pillSpring = { type: "spring", stiffness: 480, damping: 38, mass: 0.8 } as const;
 const icons = {
   document: "M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h8",
   down: "M12 4v15m-5-5 5 5 5-5",
@@ -32,9 +31,23 @@ function Elapsed() {
   return <span className="mono" aria-label="Tempo decorrido">{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</span>;
 }
 
-function ReaderBadge({ index, origin, shared }: { index: number; origin: string; shared: boolean }) {
-  const present = useIsPresent();
-  return <m.span className="reader-citation" layoutId={shared && present ? origin + index : undefined} transition={pillSpring}>[{index + 1}]</m.span>;
+function ReaderBadge({ index, origin }: { index: number; origin: DOMRect | undefined }) {
+  const badge = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const target = badge.current;
+    if (!target || !origin) return;
+    const destination = target.getBoundingClientRect();
+    const x = origin.left + origin.width / 2 - destination.left - destination.width / 2;
+    const y = origin.top + origin.height / 2 - destination.top - destination.height / 2;
+    const animation = target.animate([
+      { transform: "translate3d(" + x + "px, " + y + "px, 0)", opacity: 0.65 },
+      { transform: "translate3d(0, 0, 0)", opacity: 1 },
+    ], { duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    return () => animation.cancel();
+  }, [index, origin]);
+
+  return <span ref={badge} className="reader-citation">[{index + 1}]</span>;
 }
 
 type Collection = "exemplos" | "minha";
@@ -208,7 +221,7 @@ export default function Home() {
   const reader = useRef<HTMLElement>(null);
   const modal = drawer && mobile;
   const [pageDirection, setPageDirection] = useState(0);
-  const [citationOrigin, setCitationOrigin] = useState("citation-");
+  const [citationOrigin, setCitationOrigin] = useState<DOMRect>();
   const [page, setPage] = useState<Page>();
   const [pageError, setPageError] = useState("");
   const pageRequest = useRef<AbortController | null>(null);
@@ -233,6 +246,10 @@ export default function Home() {
     viewport.addEventListener("change", sync);
     return () => viewport.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    if (drawer) reader.current?.querySelector<HTMLElement>("#reader-title")?.focus({ preventScroll: true });
+  }, [drawer, selected]);
 
   useEffect(() => {
     if (!drawer) return;
@@ -362,26 +379,30 @@ export default function Home() {
   }
 
   async function openCitation(citation: Citation, trigger: HTMLButtonElement) {
-    if (!reader.current?.contains(trigger)) {
-      citationTrigger.current = trigger;
-      setCitationOrigin(trigger.classList.contains("page-chip") ? "source-citation-" : "citation-");
-    }
-    setPageDirection(drawer && selected ? Math.sign(citation.page - selected.page) : 0);
-    setActiveTrigger(undefined);
+    const fromAnswer = !reader.current?.contains(trigger);
+    const origin = fromAnswer && !reduced && !mobile ? trigger.getBoundingClientRect() : undefined;
+    if (fromAnswer) citationTrigger.current = trigger;
+
     pageRequest.current?.abort();
     const controller = new AbortController();
     pageRequest.current = controller;
-    setSelected(citation);
-    setDrawer(true);
-    setPage(undefined);
-    setPageError("");
-    requestAnimationFrame(() => document.getElementById("reader-title")?.focus({ preventScroll: true }));
+    startTransition(() => {
+      setCitationOrigin(origin);
+      setPageDirection(drawer && selected ? Math.sign(citation.page - selected.page) : 0);
+      setActiveTrigger(undefined);
+      setSelected(citation);
+      setDrawer(true);
+      setPage(undefined);
+      setPageError("");
+    });
     try {
       const url = `/api/documents/${encodeURIComponent(citation.docId)}/pages/${citation.page}`;
       const nextPage = await readJson<Page>(url, { signal: controller.signal });
-      if (!controller.signal.aborted) setPage(nextPage);
+      if (!controller.signal.aborted) startTransition(() => setPage(nextPage));
     } catch (failure) {
-      if (!controller.signal.aborted) setPageError(failure instanceof Error ? failure.message : "Falha ao abrir a página.");
+      if (!controller.signal.aborted) {
+        startTransition(() => setPageError(failure instanceof Error ? failure.message : "Falha ao abrir a página."));
+      }
     }
   }
 
@@ -399,7 +420,6 @@ export default function Home() {
         onFocus={() => setActiveTrigger({ index })}
         onBlur={() => setActiveTrigger(undefined)} aria-label={"Abrir citação " + (index + 1) + ", página " + citation.page} aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
         [{index + 1}]
-        {!reduced && !mobile && <m.span className="citation-morph" transition={pillSpring} layoutId={"citation-" + index} aria-hidden="true" />}
       </button>
     );
   }
@@ -589,7 +609,6 @@ export default function Home() {
                           onFocus={() => setActiveTrigger({ index })}
                           onBlur={() => setActiveTrigger(undefined)} aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
                           [{index + 1}] · p. {citation.page}
-                          {!reduced && !mobile && <m.span className="citation-morph" transition={pillSpring} layoutId={"source-citation-" + index} aria-hidden="true" />}
                         </button>;
                       })}
                     </div>
@@ -623,7 +642,7 @@ export default function Home() {
             <div className="reader-document">
               <h3>{selected.docTitle}</h3>
               <p className="page-number mono">
-                <ReaderBadge index={selectedIndex} origin={citationOrigin} shared={!reduced && !mobile} />
+                <ReaderBadge index={selectedIndex} origin={!reduced && !mobile ? citationOrigin : undefined} />
                 <span>p. {selected.page}{source && ` / ${source.pageCount}`}</span>
               </p>
             </div>

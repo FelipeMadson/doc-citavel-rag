@@ -113,7 +113,6 @@ blockquote, .answer { margin: 0; font: 400 1rem/1.65 var(--font-ui), sans-serif;
 .answer { max-width: 65ch; white-space: pre-wrap; }
 .chip, .page-chip { min-width: 44px; min-height: 44px; padding: 3px 8px; border: 1px solid var(--blue); border-radius: 6px; background: #e8eefb; color: var(--blue); font: 700 .75rem var(--mono); vertical-align: middle; }
 .chip, .page-chip { position: relative; z-index: 1; }
-.citation-morph { position: absolute; inset: 0; pointer-events: none; }
 .chip:hover, .chip[data-linked="true"], .page-chip[data-linked="true"] { background: #dce6fa; }
 .chip[aria-pressed="true"], .page-chip[aria-pressed="true"] { background: var(--blue); color: white; }
 .chip-missing { color: var(--muted); font: .75rem var(--mono); }
@@ -186,8 +185,7 @@ blockquote, .answer { margin: 0; font: 400 1rem/1.65 var(--font-ui), sans-serif;
 .sources > p { min-height: 48px; margin: 0; }
 .result:not(:empty) { min-height: 180px; }
 .passages li { border-radius: 8px; }
-.citation-morph { border-radius: inherit; }
-.reader-citation { padding: 4px 6px; border-radius: 5px; background: #e8eefb; color: var(--blue); }
+.reader-citation { display: inline-block; padding: 4px 6px; border-radius: 5px; background: #e8eefb; color: var(--blue); }
 .reader { position: sticky; top: 24px; height: calc(100dvh - 48px); display: flex; flex-direction: column; transform-origin: top left; box-shadow: 0 8px 24px rgb(24 23 21 / 8%); }
 .reader-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .reader-head, .reader-document, .reader-footer { flex-shrink: 0; }
