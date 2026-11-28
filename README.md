@@ -8,8 +8,6 @@
 - **Recusa sem evidência:** quando o melhor trecho não passa do limiar de relevância, a resposta vem com `grounded=false` e sem citações inventadas.
 - **Funciona sem chave:** o modo extrativo usa embeddings locais; OpenAI e Anthropic são opcionais, com fallback para o modo extrativo.
 
-![Demonstração da consulta, abertura de uma citação e destaque do trecho no leitor](docs/demo.gif)
-
 **Stack** · Next.js, TypeScript, PostgreSQL com pgvector e embeddings locais com `Xenova/paraphrase-multilingual-MiniLM-L12-v2`. A busca combina texto completo em português e similaridade vetorial.
 
 ## Experimente
@@ -39,7 +37,7 @@ curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual 
 
 Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona e o tempo vem quase todo dos embeddings, que usam a CPU: um PDF de 140 páginas (cerca de 560 trechos) levou de 10 a 16 s com a máquina livre, e de 1 a 2 min quando ela estava ocupada. A interface avisa "de 15 s a 2 min". O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
 
-![Envio do PDF da própria instituição e consulta sobre ele](docs/upload.png)
+![Envio e indexação de um PDF de teste](docs/upload.png)
 
 ## Interface
 
@@ -47,9 +45,11 @@ A tela inicial reúne a pergunta, três exemplos e os PDFs indexados.
 
 ![Tela inicial com a consulta e o catálogo de fontes](docs/inicio-desktop.png)
 
-No modo extrativo, os trechos vêm com marcadores numerados. Na consulta “O que faz o encarregado na LGPD?”, o marcador [1] abre a página 23 de 26 e destaca a passagem no contexto.
+<img src="docs/inicio-mobile.png" alt="Tela inicial da consulta no celular" width="320">
 
-![Trechos encontrados e leitor da fonte com a página 23 destacada](docs/screenshot-release.png)
+No modo extrativo, os trechos vêm com marcadores numerados. Na consulta “O que é controladoria conjunta?”, o marcador [2] abre a página 14 de 26 e destaca a passagem no contexto.
+
+![Trechos encontrados e leitor aberto no trecho citado](docs/screenshot-release.png)
 
 <img src="docs/screenshot-mobile.png" alt="Gaveta de leitura no celular, com o trecho citado destacado" width="320">
 

@@ -1,11 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { LazyMotion, MotionConfig, useDragControls, useReducedMotion } from "motion/react";
+import { AnimatePresence, LazyMotion, MotionConfig, useDragControls, useIsPresent, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
-import { EvidenceStack } from "@/components/evidence-stack";
 import type { AskResult, Citation } from "@/lib/answer";
 import { formatExcerpt, splitAnswer, splitHighlight } from "@/lib/highlight";
+
+const easeOut = [0.16, 1, 0.3, 1] as const;
+const pillSpring = { type: "spring", stiffness: 480, damping: 38, mass: 0.8 } as const;
+const icons = {
+  document: "M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h8",
+  down: "M12 4v15m-5-5 5 5 5-5",
+  external: "M6 18 18 6M8 6h10v10",
+  upload: "M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",
+  example: "M5 5v8h13m-5-5 5 5-5 5",
+  back: "M19 12H5m5-5-5 5 5 5",
+  next: "M5 12h14m-5-5 5 5-5 5",
+};
+
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>;
+}
+
+function Elapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span className="mono" aria-label="Tempo decorrido">{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</span>;
+}
+
+function ReaderBadge({ index, origin, shared }: { index: number; origin: string; shared: boolean }) {
+  const present = useIsPresent();
+  return <m.span className="reader-citation" layoutId={shared && present ? origin + index : undefined} transition={pillSpring}>[{index + 1}]</m.span>;
+}
 
 type Collection = "exemplos" | "minha";
 type Document = { id: string; title: string; sourceUrl?: string | null; pageCount: number };
@@ -45,34 +75,91 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
-function Highlight({ text, snippet }: { text: string; snippet: string }) {
+function Highlight({ text, snippet, reduced, direction }: { text: string; snippet: string; reduced: boolean; direction: number }) {
   const mark = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const ink = useRef<HTMLSpanElement>(null);
   const split = splitHighlight(text, snippet);
 
   useEffect(() => {
     const pane = scroll.current;
     const highlight = mark.current;
     if (!pane || !highlight) return;
-    const center = () => {
-      const box = highlight.getBoundingClientRect();
-      pane.scrollTop += box.top - pane.getBoundingClientRect().top
-        + (box.height - pane.clientHeight) / 2;
+    const box = highlight.getBoundingClientRect();
+    const viewport = pane.getBoundingClientRect();
+    const scale = viewport.height / pane.offsetHeight || 1;
+    const desired = pane.scrollTop + (box.top - viewport.top + box.height / 2) / scale
+      - pane.clientHeight / 2;
+    const target = Math.max(0, Math.min(desired, pane.scrollHeight - pane.clientHeight));
+    const start = reduced ? target : Math.max(0, target - 64);
+    pane.scrollTop = start;
+    if (start === target) return;
+    const started = performance.now();
+    let frame: number;
+    function glide(now: number) {
+      const t = Math.min(1, (now - started) / 240);
+      pane!.scrollTop = start + (target - start) * (1 - (1 - t) ** 3);
+      if (t < 1) frame = requestAnimationFrame(glide);
+    }
+    const cancel = () => cancelAnimationFrame(frame);
+    const interactions = ["wheel", "pointerdown", "keydown"] as const;
+    for (const event of interactions) pane.addEventListener(event, cancel, { passive: true });
+    frame = requestAnimationFrame(glide);
+    return () => {
+      cancel();
+      for (const event of interactions) pane.removeEventListener(event, cancel);
     };
-    const resize = new ResizeObserver(center);
-    center();
-    resize.observe(pane);
-    resize.observe(highlight.parentElement!);
-    return () => resize.disconnect();
-  }, [text, snippet]);
+  }, [text, snippet, reduced]);
+
+  useEffect(() => {
+    const layer = ink.current;
+    const highlight = mark.current;
+    const paragraph = layer?.parentElement;
+    if (!layer || !highlight || !paragraph || reduced) return;
+    const paint = (animate: boolean) => {
+      const origin = paragraph.getBoundingClientRect();
+      const scale = origin.width / paragraph.offsetWidth || 1;
+      const lines = Array.from(highlight.getClientRects(), (bounds) => {
+        const line = document.createElement("i");
+        line.style.left = (bounds.left - origin.left) / scale + "px";
+        line.style.top = (bounds.top - origin.top) / scale + "px";
+        line.style.width = bounds.width / scale + "px";
+        line.style.height = bounds.height / scale + "px";
+        if (animate) {
+          line.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+            duration: 380, delay: 140, easing: "cubic-bezier(.16, 1, .3, 1)", fill: "both",
+          });
+        }
+        return line;
+      });
+      layer.replaceChildren(...lines);
+      paragraph.toggleAttribute("data-ink", lines.length > 0);
+    };
+    let width = paragraph.offsetWidth;
+    paint(true);
+    const resize = new ResizeObserver(() => {
+      if (paragraph.offsetWidth !== width) {
+        width = paragraph.offsetWidth;
+        paint(false);
+      }
+    });
+    resize.observe(paragraph);
+    return () => {
+      resize.disconnect();
+      paragraph.removeAttribute("data-ink");
+      layer.replaceChildren();
+    };
+  }, [text, snippet, reduced]);
 
   return (
     <div className="page-window">
       <div className="page-scroll" ref={scroll} tabIndex={0} role="region" aria-label="Texto da página">
         {!split && <p className="notice-inline">Não localizei o trecho exato nesta página.</p>}
-        <p className="page-text">
+        <m.p className="page-text" initial={{ opacity: 0, y: reduced ? 0 : direction * 6 }}
+          animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.12 : 0.18, ease: easeOut }}>
           {split ? <>{split.before}<mark ref={mark}>{split.match}</mark>{split.after}</> : text}
-        </p>
+          <span aria-hidden="true" className="highlight-ink" ref={ink} />
+        </m.p>
       </div>
     </div>
   );
@@ -81,8 +168,7 @@ function Highlight({ text, snippet }: { text: string; snippet: string }) {
 export default function Home() {
   const reduced = useReducedMotion() ?? false;
   const dragControls = useDragControls();
-  const [wire, setWire] = useState<{ index: number; path: string }>();
-  const [activeTrigger, setActiveTrigger] = useState<{ index: number; button: HTMLButtonElement }>();
+  const [activeTrigger, setActiveTrigger] = useState<{ index: number }>();
   const resultPane = useRef<HTMLElement>(null);
   const [question, setQuestion] = useState("");
   const [collection, setCollection] = useState<Collection>("exemplos");
@@ -104,6 +190,8 @@ export default function Home() {
   const [mobile, setMobile] = useState(false);
   const reader = useRef<HTMLElement>(null);
   const modal = drawer && mobile;
+  const [pageDirection, setPageDirection] = useState(0);
+  const [citationOrigin, setCitationOrigin] = useState("citation-");
   const [page, setPage] = useState<Page>();
   const [pageError, setPageError] = useState("");
   const pageRequest = useRef<AbortController | null>(null);
@@ -122,7 +210,7 @@ export default function Home() {
   }, [collection, catalogAttempt]);
 
   useEffect(() => {
-    const viewport = matchMedia("(max-width: 859px)");
+    const viewport = matchMedia("(width < 1024px)");
     const sync = () => setMobile(viewport.matches);
     sync();
     viewport.addEventListener("change", sync);
@@ -151,35 +239,11 @@ export default function Home() {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer, modal]);
 
-  useEffect(() => {
-    if (!activeTrigger) return;
-    const update = () => {
-      const pane = resultPane.current;
-      const target = pane?.querySelector("[data-source-index=\"" + activeTrigger.index + "\"]");
-      if (!pane || !target) return;
-      const origin = pane.getBoundingClientRect();
-      const from = activeTrigger.button.getBoundingClientRect();
-      const to = target.getBoundingClientRect();
-      const x = from.right - origin.left;
-      const y = from.top + from.height / 2 - origin.top;
-      const endX = to.right - origin.left;
-      const endY = to.top + to.height / 2 - origin.top;
-      const bend = Math.max(x, endX) + 10;
-      setWire({ index: activeTrigger.index, path: "M " + x + " " + y + " C " + bend + " " + y + ", " + bend + " " + endY + ", " + endX + " " + endY });
-    };
-    update();
-    const resize = new ResizeObserver(update);
-    if (resultPane.current) resize.observe(resultPane.current);
-    window.addEventListener("resize", update);
-    return () => { resize.disconnect(); window.removeEventListener("resize", update); };
-  }, [activeTrigger]);
-
   const canAsk = !busy && !mutation && (collection === "exemplos" || !!documents?.length);
   const canUpload = !busy && !mutation && !!documents && documents.length < 3;
 
   function clearAnswer() {
     setActiveTrigger(undefined);
-    setWire(undefined);
     setError("");
     setResult(undefined);
     pageRequest.current?.abort();
@@ -217,7 +281,7 @@ export default function Home() {
       body.append("file", file);
       const item = await readJson<Upload>("/api/documents", { method: "POST", body });
       setDocuments((current) => [...(current ?? []), item]);
-      setFileStatus(`PDF indexado. ${item.pageCount} ${item.pageCount === 1 ? "página" : "páginas"} e ${item.chunkCount} ${item.chunkCount === 1 ? "trecho" : "trechos"}.`);
+      setFileStatus(`3. PDF indexado. ${item.pageCount} ${item.pageCount === 1 ? "página" : "páginas"} e ${item.chunkCount} ${item.chunkCount === 1 ? "trecho" : "trechos"}.`);
     } catch (failure) {
       setUploadError(failure instanceof Error ? failure.message : "Falha ao enviar o PDF.");
     } finally {
@@ -258,7 +322,7 @@ export default function Home() {
     lastQuestion.current = text;
     requestAnimationFrame(() => {
       const response = document.getElementById("resposta");
-      if (response && response.getBoundingClientRect().top > window.innerHeight - 200) {
+      if (response && response.getBoundingClientRect().top > window.innerHeight * 0.55) {
         response.scrollIntoView({ block: "start" });
       }
     });
@@ -281,7 +345,11 @@ export default function Home() {
   }
 
   async function openCitation(citation: Citation, trigger: HTMLButtonElement) {
-    citationTrigger.current = trigger;
+    if (!reader.current?.contains(trigger)) {
+      citationTrigger.current = trigger;
+      setCitationOrigin(trigger.classList.contains("page-chip") ? "source-citation-" : "citation-");
+    }
+    setPageDirection(drawer && selected ? Math.sign(citation.page - selected.page) : 0);
     setActiveTrigger(undefined);
     pageRequest.current?.abort();
     const controller = new AbortController();
@@ -290,13 +358,11 @@ export default function Home() {
     setDrawer(true);
     setPage(undefined);
     setPageError("");
-    requestAnimationFrame(() => {
-      resultPane.current?.scrollIntoView({ block: "start" });
-      document.getElementById("reader-title")?.focus({ preventScroll: true });
-    });
+    requestAnimationFrame(() => document.getElementById("reader-title")?.focus({ preventScroll: true }));
     try {
       const url = `/api/documents/${encodeURIComponent(citation.docId)}/pages/${citation.page}`;
-      setPage(await readJson<Page>(url, { signal: controller.signal }));
+      const nextPage = await readJson<Page>(url, { signal: controller.signal });
+      if (!controller.signal.aborted) setPage(nextPage);
     } catch (failure) {
       if (!controller.signal.aborted) setPageError(failure instanceof Error ? failure.message : "Falha ao abrir a página.");
     }
@@ -305,18 +371,18 @@ export default function Home() {
   function closeReader() {
     pageRequest.current?.abort();
     setDrawer(false);
-    requestAnimationFrame(() => citationTrigger.current?.focus());
+    requestAnimationFrame(() => citationTrigger.current?.focus({ preventScroll: true }));
   }
 
   function citationMarker(citation: Citation, index: number) {
     return (
-      <button type="button" className="chip"
-        onMouseEnter={(event) => setActiveTrigger({ index, button: event.currentTarget })}
+      <button type="button" className="chip" data-linked={activeTrigger?.index === index}
+        onMouseEnter={() => setActiveTrigger({ index })}
         onMouseLeave={(event) => { if (document.activeElement !== event.currentTarget) setActiveTrigger(undefined); }}
-        onFocus={(event) => setActiveTrigger({ index, button: event.currentTarget })}
+        onFocus={() => setActiveTrigger({ index })}
         onBlur={() => setActiveTrigger(undefined)} aria-label={"Abrir citação " + (index + 1) + ", página " + citation.page} aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
         [{index + 1}]
-        {!reduced && <m.span className="citation-morph" layoutId={"citation-" + index} aria-hidden="true" />}
+        {!reduced && !mobile && <m.span className="citation-morph" transition={pillSpring} layoutId={"citation-" + index} aria-hidden="true" />}
       </button>
     );
   }
@@ -348,25 +414,25 @@ export default function Home() {
       <MotionConfig reducedMotion="user">
       <header className="masthead" inert={modal}>
         <a className="skip" href="#question">Pular para a consulta</a>
-        <span className="wordmark"><span className="wordmark-icon" aria-hidden="true">[ ]</span> Doc Citável</span>
-        <a className="link-block" href="#fontes">Documentos{documents && ` (${documents.length})`} <span aria-hidden="true">↓</span></a>
+        <span className="wordmark"><span className="wordmark-icon"><Icon name="document" /></span> Doc Citável</span>
+        <a className="link-block" href="#fontes">Documentos{documents && ` (${documents.length})`} <Icon name="down" /></a>
       </header>
     <main className="workspace">
       <div inert={modal}>
-      <div className="intro-grid" data-needs-upload={collection === "minha" && !documents?.length}>
+      <div className="intro-grid">
         <section id="consulta" className="intro" aria-labelledby="intro-title">
-          <h1 id="intro-title">Pergunte ao seu regulamento. <em>Confira a página.</em></h1>
-          <p>Envie o PDF com as regras da sua instituição ou experimente com exemplos. Cada resposta cita a página de onde veio.</p>
+          <h1 id="intro-title">Pergunte aos documentos e confira a página</h1>
+          <p>Consulte regulamentos de exemplo ou envie seu PDF. Cada resposta indica de onde veio.</p>
           <fieldset className="collection-picker" disabled={busy || !!mutation}>
             <legend>Onde buscar</legend>
             <div>
-              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Exemplos</span></label>
-              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Enviar meu PDF</span></label>
+              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>{collection === "exemplos" && <m.i aria-hidden="true" className="collection-pill" layoutId={reduced ? undefined : "collection-pill"} transition={pillSpring} />}<b>Exemplos</b></span></label>
+              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>{collection === "minha" && <m.i aria-hidden="true" className="collection-pill" layoutId={reduced ? undefined : "collection-pill"} transition={pillSpring} />}<b>Meus PDFs</b></span></label>
             </div>
           </fieldset>
           <form className="query-form" onSubmit={ask}>
             <label htmlFor="question">Sua pergunta</label>
-            <textarea id="question" rows={2} maxLength={500} value={question}
+            <textarea id="question" rows={2} readOnly={busy} maxLength={500} value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -378,18 +444,18 @@ export default function Home() {
               aria-describedby="question-hint" />
             <div className="form-actions">
               <p className="form-hint" id="question-hint">{collection === "minha" && !documents?.length ? "Adicione um PDF para consultar." : "Enter envia · Shift+Enter quebra a linha"}</p>
-              <button className="primary" type="submit" disabled={!canAsk || question.trim().length < 3}>
-                {busy ? "Consultando…" : "Consultar documentos"} <span aria-hidden="true">↗</span>
+              <button className="primary" type="submit" aria-busy={busy} disabled={!canAsk || question.trim().length < 3}>
+                {busy ? "Consultando…" : "Consultar"} <Icon name="external" />
               </button>
             </div>
           </form>
           {collection === "exemplos" && <div className="examples" role="group" aria-label="Perguntas de exemplo">
             <span className="section-label">Experimente com exemplos</span>
-            {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><span aria-hidden="true">↳</span> {label}</button>)}
+            {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><Icon name="example" /> {label}</button>)}
           </div>}
         </section>
-        {collection === "exemplos" ? <EvidenceStack titles={Object.values(shortTitles)} reduced={reduced} /> : (
-          <section className="upload-panel" aria-labelledby="upload-title">
+        {collection === "minha" && (
+          <section className="upload-panel mode-enter" aria-labelledby="upload-title">
             <h2 id="upload-title">Adicionar regulamento</h2>
             <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={(event) => {
               void uploadFile(event.currentTarget.files);
@@ -408,20 +474,25 @@ export default function Home() {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
               }}
               onDrop={(event) => { event.preventDefault(); void uploadFile(event.dataTransfer.files); }}>
-              <span className="pdf-drop-icon" aria-hidden="true">{mutation === "upload" ? <span className="upload-spinner" /> : "↑"}</span>
-              <strong>{mutation === "upload" ? `Indexando "${uploadingName}"…` : dragging ? "Solte para enviar" : documents?.length === 3 ? "Limite de 3 PDFs atingido" : "Escolher PDF"}</strong>
-              {mutation !== "upload" && documents?.length !== 3 && <span>ou arraste o arquivo até aqui</span>}
+              <span className="pdf-drop-icon" data-reading={mutation === "upload"}><Icon name={mutation === "upload" ? "document" : "upload"} /></span>
+              {mutation === "upload" ? <>
+                <strong title={uploadingName}>1. Arquivo validado</strong>
+                <span>2. Lendo e indexando · <Elapsed /></span>
+              </> : <>
+                <strong>{dragging ? "Solte para enviar" : documents?.length === 3 ? "Limite de 3 PDFs atingido" : "Escolher PDF"}</strong>
+                {documents?.length !== 3 && <span>ou arraste o arquivo até aqui</span>}
+              </>}
             </button>
             <p id="upload-limits">Até 10 MB e 150 páginas por PDF. Limite de 3 PDFs por sessão.</p>
             <p id="upload-retention"><strong>Os arquivos são apagados em 24 horas.</strong> Evite enviar PDFs com dados pessoais.</p>
             <div role="status" aria-live="polite" className="upload-status">
-              {mutation === "upload" ? "Lendo páginas… PDFs longos podem levar de 15 s a 2 min." : fileStatus}
+              {mutation === "upload" ? "PDFs longos podem levar de 15 s a 2 min." : fileStatus}
             </div>
             {uploadError && <p role="alert" className="notice error">{uploadError}</p>}
           </section>
         )}
       </div>
-      <section id="fontes" className="sources" aria-labelledby="sources-title">
+      <section id="fontes" key={collection} className="sources mode-enter" aria-labelledby="sources-title">
           <div className="sources-head">
             <h2 id="sources-title">{collection === "exemplos" ? "Documentos de exemplo" : "Meus documentos"}</h2>
             {documents && <span className="mono">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"}</span>}
@@ -432,12 +503,12 @@ export default function Home() {
           </div>}
           {!catalogError && !documents && <p role="status">Carregando fontes…</p>}
           {documents?.length === 0 && <p>{collection === "minha" ? "Você ainda não adicionou documentos." : "Nenhum exemplo disponível."}</p>}
-          {documents && documents.length > 0 && <ul>{documents.map((item) => (
-            <li key={item.id}>
+          {documents && documents.length > 0 && <ul><AnimatePresence>{documents.map((item, index) => (
+            <m.li key={item.id} initial={{ opacity: 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: reduced ? 0.14 : 0.16 } }} transition={{ duration: reduced ? 0.14 : 0.22, delay: reduced ? 0 : index * 0.03, ease: easeOut }}>
               {collection === "exemplos" ? <a href={httpUrl(item.sourceUrl)} target="_blank" rel="noopener noreferrer" title={item.title}>
                 <span className="source-meta mono">{item.pageCount} páginas</span>
                 <span>{shortTitles[item.id] ?? item.title}</span>
-                <span className="source-arrow" aria-hidden="true">↗</span>
+                <span className="source-arrow"><Icon name="external" /></span>
               </a> : <div className="private-document">
                 <span className="source-meta mono">{item.pageCount} {item.pageCount === 1 ? "página" : "páginas"}</span>
                 <span>{item.title}</span>
@@ -445,13 +516,15 @@ export default function Home() {
                   {mutation === item.id ? "Removendo…" : "Remover"}
                 </button>
               </div>}
-            </li>
-          ))}</ul>}
+            </m.li>
+          ))}</AnimatePresence></ul>}
       </section>
       </div>
-      <div className={"desk" + (drawer ? " desk-reading" : "")}>
+      <div className="desk">
         <section id="resposta" tabIndex={-1} className="result" ref={resultPane} inert={modal} aria-label="Resultado" aria-live="polite">
-          {busy && <div role="status" className="skeleton"><span className="loading-label">Consultando a coleção… {pageCount ? <small>{pageCount} páginas disponíveis</small> : null}</span><i /><i /><i /></div>}
+          <AnimatePresence mode="popLayout">
+            {busy && <m.div key="asking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.15 }} role="status" className="skeleton"><span className="loading-label">Consultando a coleção… {pageCount ? <small>{pageCount} páginas disponíveis</small> : null}</span><i /><i /><i /></m.div>}
+          </AnimatePresence>
           {error && (
             <div role="alert" className="notice error">
               <p>{error}</p>
@@ -465,17 +538,20 @@ export default function Home() {
             </div>
           )}
           {result?.grounded && <>
-            <span className="section-label">{extractive ? "Trechos encontrados" : "Resposta"}</span>
-            <h2 className="result-title">{lastQuestion.current}</h2>
+            <span className="section-label">{extractive ? "Trechos encontrados" : "Resposta"} · {citations.length} {citations.length === 1 ? "citação" : "citações"}</span>
+            <div className="result-heading">
+              <h2 className="result-title mode-enter">{lastQuestion.current}</h2>
+              <button type="button" className="secondary" onClick={() => document.getElementById("question")?.focus()}>Nova pergunta</button>
+            </div>
             {extractive ? <ol className="passages">
               {citations.map((citation, index) => (
-                <m.li key={index} data-current={drawer && selected === citation} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: reduced ? 0 : index * 0.055 }}>
+                <m.li key={index} data-current={drawer && selected === citation} initial={{ opacity: 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.14 : 0.24, delay: reduced ? 0 : Math.min(0.16, index * 0.04), ease: easeOut }}>
                   <blockquote>{formatExcerpt(citation.snippet)}</blockquote>
                   {citationMarker(citation, index)}
                 </m.li>
               ))}
-            </ol> : <m.p className="answer" initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{renderAnswer(result)}</m.p>}
-            {groups.size > 0 && <section className="citations" aria-labelledby="citations-title">
+            </ol> : <m.p className="answer" initial={{ opacity: 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }}>{renderAnswer(result)}</m.p>}
+            {groups.size > 0 && <section className="citations mode-enter" aria-labelledby="citations-title">
               <h3 id="citations-title" className="section-label">Páginas citadas</h3>
               <ul>
                 {[...groups].map(([id, group]) => (
@@ -484,8 +560,13 @@ export default function Home() {
                     <div className="page-chips">
                       {group.map((citation) => {
                         const index = citations.indexOf(citation);
-                        return <button type="button" key={index} data-source-index={index} data-linked={activeTrigger?.index === index} className="page-chip mono" aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
+                        return <button type="button" key={index} data-linked={activeTrigger?.index === index} className="page-chip mono"
+                          onMouseEnter={() => setActiveTrigger({ index })}
+                          onMouseLeave={(event) => { if (document.activeElement !== event.currentTarget) setActiveTrigger(undefined); }}
+                          onFocus={() => setActiveTrigger({ index })}
+                          onBlur={() => setActiveTrigger(undefined)} aria-pressed={selected === citation && drawer} onClick={(event) => void openCitation(citation, event.currentTarget)}>
                           [{index + 1}] · p. {citation.page}
+                          {!reduced && !mobile && <m.span className="citation-morph" transition={pillSpring} layoutId={"source-citation-" + index} aria-hidden="true" />}
                         </button>;
                       })}
                     </div>
@@ -493,34 +574,57 @@ export default function Home() {
                 ))}
               </ul>
             </section>}
-            {activeTrigger && wire?.index === activeTrigger.index && <svg className="citation-wire" aria-hidden="true"><m.path key={wire.index} d={wire.path} fill="none" stroke="currentColor" strokeWidth="1.5" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.22 }} /></svg>}
           </>}
         </section>
-        {modal && <div className="reader-backdrop" aria-hidden="true" onClick={closeReader} />}
-        {selected && drawer && <m.aside ref={reader} className="reader reader-open" role={modal ? "dialog" : undefined} aria-modal={modal || undefined} aria-labelledby="reader-title"
-          initial={reduced ? false : { opacity: 0, y: 16, rotate: 0.8 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ duration: 0.22 }}
-          drag="y" dragControls={dragControls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.45 }}
+        <AnimatePresence>
+          {modal && <m.div key="backdrop" className="reader-backdrop" aria-hidden="true" onClick={closeReader}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? 0.15 : 0.24 }}
+            exit={{ opacity: 0, transition: { duration: reduced ? 0.15 : 0.18 } }} />}
+        </AnimatePresence>
+        <AnimatePresence>
+        {selected && drawer && <m.aside key="reader" ref={reader} className="reader reader-open" role={modal ? "dialog" : undefined} aria-modal={modal || undefined} aria-labelledby="reader-title"
+          initial={reduced ? { opacity: 0 } : mobile ? { y: "100%" } : { opacity: 0, x: 14, scale: 0.99 }}
+          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+          exit={reduced ? { opacity: 0, transition: { duration: 0.1 } } : mobile
+            ? { y: "100%", transition: { duration: 0.22 } }
+            : { opacity: 0, x: 10, scale: 0.99, transition: { duration: 0.18 } }}
+          transition={{ duration: reduced ? 0.14 : mobile ? 0.34 : 0.28, ease: mobile ? [0.32, 0.72, 0, 1] : easeOut }}
+          drag={mobile && !reduced ? "y" : false} dragControls={dragControls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.45 }}
           onDragEnd={(_, info) => { if (info.offset.y > 70 || (info.offset.y > 20 && info.velocity.y > 500)) closeReader(); }}>
           <div className="drawer-handle" aria-hidden="true" onPointerDown={(event) => dragControls.start(event)} />
           <div className="reader-head">
             <h2 id="reader-title" className="section-label" tabIndex={-1}>Leitura da fonte</h2>
             <button type="button" className="close-reader" onClick={closeReader}>Fechar leitura</button>
           </div>
-          <div aria-live="polite">
+          <div className="reader-body">
             <div className="reader-document">
               <h3>{selected.docTitle}</h3>
-              <m.p className="page-number mono" layoutId={!reduced ? "citation-" + selectedIndex : undefined}><span className="sr-only">Página </span>{selected.page}{source && <small> / {source.pageCount}</small>}</m.p>
+              <p className="page-number mono">
+                <ReaderBadge index={selectedIndex} origin={citationOrigin} shared={!reduced && !mobile} />
+                <span>p. {selected.page}{source && ` / ${source.pageCount}`}</span>
+              </p>
             </div>
             {source && <progress className="page-position" value={selected.page} max={source.pageCount} aria-label="Posição da página no documento" />}
-            {pageError && <p role="alert" className="notice error">{pageError}</p>}
-            {!page && !pageError && <div role="status" className="skeleton"><span className="sr-only">Carregando página…</span><i /><i /><i /></div>}
-            {page && <Highlight key={selected.docId + ":" + selected.page + ":" + selected.snippet} text={page.text} snippet={selected.snippet} />}
+            <div className="reader-content" aria-busy={!page && !pageError}>
+              {pageError && <div role="alert" className="notice error">
+                <p>{pageError}</p>
+                <button type="button" className="secondary" onClick={(event) => void openCitation(selected, event.currentTarget)}>Tentar novamente</button>
+              </div>}
+              {!page && !pageError && <div role="status" className="skeleton"><span className="sr-only">Carregando página…</span><i /><i /><i /><i /><i /></div>}
+              {page && <Highlight key={selected.docId + ":" + selected.page + ":" + selected.snippet} text={page.text} snippet={selected.snippet} reduced={reduced} direction={pageDirection} />}
+            </div>
             <div className="reader-footer">
-              <button type="button" className="back-to-answer link-block" onClick={closeReader}>← Voltar à resposta</button>
-              {officialUrl && <a className="link-block" href={officialUrl} target="_blank" rel="noopener noreferrer">PDF oficial ↗</a>}
+              <div className="reader-navigation" aria-label="Navegação entre citações">
+                <button className="secondary" type="button" aria-label="Citação anterior" disabled={selectedIndex <= 0}
+                  onClick={(event) => void openCitation(citations[selectedIndex - 1]!, event.currentTarget)}><Icon name="back" /></button>
+                <button className="secondary" type="button" aria-label="Próxima citação" disabled={selectedIndex >= citations.length - 1}
+                  onClick={(event) => void openCitation(citations[selectedIndex + 1]!, event.currentTarget)}><Icon name="next" /></button>
+              </div>
+              {officialUrl && <a className="link-block" href={officialUrl} target="_blank" rel="noopener noreferrer">PDF oficial <Icon name="external" /></a>}
             </div>
           </div>
         </m.aside>}
+        </AnimatePresence>
       </div>
     </main>
       </MotionConfig>
