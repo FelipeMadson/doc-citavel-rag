@@ -3,7 +3,7 @@ import { getPool, toVectorLiteral } from "./db";
 import { embedOne } from "./embeddings";
 import type { NormaNode } from "./normas/parser";
 import { reciprocalRankFusion } from "./rrf";
-import { FULL_TEXT_SQL, VECTOR_FORCED_SQL, VECTOR_PRIVATE_SQL, VECTOR_SQL } from "./search-sql";
+import { FULL_TEXT_SQL, VECTOR_FORCED_SQL, VECTOR_EXACT_SQL, VECTOR_SQL } from "./search-sql";
 
 export interface Candidate {
   id: number;
@@ -22,6 +22,8 @@ export interface Candidate {
   allTerms?: boolean;
   /** Termos da pergunta que não existem em nenhum trecho da coleção pesquisada (ex.: "futebol" num manual). */
   missingTerms?: string[];
+  /** Consulta restrita explicitamente a um documento. */
+  documentScoped?: boolean;
   /** Só nos trechos por artigo. */
   norma?: { artigo: number; label: string; node: NormaNode };
 }
@@ -104,6 +106,7 @@ export async function analyzeTerms(
   terms: string[],
   collection: "exemplos" | "minha",
   sessionHash: string | null,
+  docId: string | null = null,
 ): Promise<{ terms: string[]; missing: string[] }> {
   if (terms.length === 0) return { terms, missing: [] };
   const { rows } = await getPool().query<{ term: string; df: number; n: number; nodes: number }>(
@@ -113,9 +116,11 @@ export async function analyzeTerms(
             max(numnode(to_tsquery('portuguese', t.expr)))::int AS nodes
        FROM unnest($1::text[], $4::text[]) AS t(term, expr), chunks c
        JOIN documents d ON d.id = c.doc_id
-      WHERE c.chunking = d.chunking AND c.collection = $2 AND ($2 = 'exemplos' OR (c.session_hash = $3 AND d.expires_at > now()))
+      WHERE c.chunking = d.chunking AND c.collection = $2
+        AND ($2 = 'exemplos' OR (c.session_hash = $3 AND d.expires_at > now()))
+        AND ($5::text IS NULL OR c.doc_id = $5)
       GROUP BY t.term, t.expr`,
-    [terms, collection, sessionHash, terms.map(termExpression)],
+    [terms, collection, sessionHash, terms.map(termExpression), docId],
   );
   // Sem nenhum trecho na coleção (ex.: sessão sem documento) não há como dizer que um termo falta.
   const missing = rows.length > 0 ? terms.filter((t) => rows.some((r) => r.term === t && r.df === 0 && r.nodes > 0)) : [];
@@ -125,6 +130,8 @@ export async function analyzeTerms(
 }
 
 export interface SearchOptions {
+  /** Restringe a busca a um documento dentro da coleção e sessão autorizadas. */
+  docId?: string;
   perList?: number;
   top?: number;
   rrfK?: number;
@@ -156,11 +163,11 @@ async function queryVector(pool: Pool, sql: string, params: unknown[]): Promise<
 }
 
 export async function hybridSearch(question: string, options: SearchOptions = {}): Promise<Candidate[]> {
-  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null, mode = "hybrid", chunking = null } = options;
+  const { perList = 20, top = 5, rrfK = 60, collection = "exemplos", sessionHash = null, mode = "hybrid", chunking, docId = null } = options;
   if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
-  const { terms, missing } = await analyzeTerms(queryTerms(question), collection, sessionHash);
+  const { terms, missing } = await analyzeTerms(queryTerms(question), collection, sessionHash, docId);
   const tsQuery = terms.map(termExpression).join(" | ");
   const allTermsQuery = terms.map((t) => `(${termExpression(t)})`).join(" & ");
   // Números (anos, artigos) em títulos de seção não bastam como evidência lexical.
@@ -168,12 +175,12 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
 
   const [textRows, vectorRows] = await Promise.all([
     tsQuery && mode !== "vector"
-      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery, chunking]).then((r) => r.rows)
+      ? pool.query<Row>(FULL_TEXT_SQL, [tsQuery, vector, perList, collection, sessionHash, sectionQuery, allTermsQuery, chunking, docId]).then((r) => r.rows)
       : Promise.resolve<Row[]>([]),
     mode === "text"
       ? Promise.resolve<Row[]>([])
-      : collection === "minha"
-        ? queryVector(pool, VECTOR_PRIVATE_SQL, [vector, perList, collection, sessionHash])
+      : collection === "minha" || docId
+        ? pool.query<Row>(VECTOR_EXACT_SQL, [vector, perList, collection, sessionHash, docId, chunking]).then((r) => r.rows)
         : chunking
           ? queryVector(pool, VECTOR_FORCED_SQL, [vector, perList, collection, chunking])
           : queryVector(pool, VECTOR_SQL, [vector, perList, collection]),
@@ -210,6 +217,7 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
       sectionHit: sectionHits.has(f.id),
       allTerms: allTerms.has(f.id),
       missingTerms: missing,
+      ...(docId !== null && { documentScoped: true }),
       ...(row.norma && row.artigo != null ? { norma: { artigo: row.artigo, label: row.label ?? `Art. ${row.artigo}`, node: row.norma } } : {}),
     };
   });

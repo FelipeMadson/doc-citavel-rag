@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Candidate } from "../src/lib/search";
 
-vi.mock("../src/lib/search", () => ({ hybridSearch: vi.fn() }));
+vi.mock(import("../src/lib/search"), async (importOriginal) => ({ ...await importOriginal(), hybridSearch: vi.fn() }));
 vi.mock("../src/lib/db", () => ({ getPool: vi.fn() }));
 
 const URL_ASK = "http://localhost/api/ask";

@@ -47,6 +47,8 @@ Documentos privados expiram 24 h após o envio (`expires_at`). Os vencidos deixa
 
 Envie `{"question":"O que é controladoria conjunta?","collection":"exemplos"}` (`collection` é `exemplos` ou `minha`; padrão `exemplos`) com `Content-Type: application/json`. A pergunta deve ter entre 3 e 500 caracteres após remover espaços nas pontas. O corpo tem limite de 4 KiB.
 
+Envie também `docId` para restringir a busca a um documento da coleção. Um identificador inexistente, vencido ou pertencente a outra sessão produz recusa sem citações. O campo é opcional. Quando presente, a seleção de subunidades usa palavras inteiras e flexões de singular e plural, priorizando termos mais específicos em caso de empate.
+
 Cada citação inclui `docId`, `docTitle`, `page`, `snippet` e `score`. O score é a similaridade de cosseno arredondada. A interface pode consultar a rota de página pelo identificador e número da citação. O trecho pode ter espaços normalizados ou terminar em reticências.
 
 Nas citações por artigo (além de `artigo`, `label` e `path`), o campo opcional `destaque: { inicio, fim }` marca, em caracteres do próprio `snippet` (`fim` exclusivo, comprimento em unidades UTF-16 como `String.slice`), a oração que mais sustenta a resposta. A heurística é determinística: divide o `snippet` em orações (vírgula, ponto e vírgula, dois-pontos e ponto), conta os termos distintos da pergunta que aparecem como palavra inteira em cada uma e escolhe a maior contagem. O campo é omitido quando nenhum termo casa, quando há empate no topo, quando a oração é o trecho inteiro e nas citações por página. Não usa o cosseno, que é igual para todas as orações do mesmo trecho.

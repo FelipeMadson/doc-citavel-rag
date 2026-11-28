@@ -36,6 +36,9 @@ const TOKEN = "t".repeat(43);
 const OTHER = "o".repeat(43);
 const ID = "u-aaaaaaaaaaaaaaaa";
 const EXPIRED = "u-bbbbbbbbbbbbbbbb";
+const SCOPED = "u-cccccccccccccccc";
+const COMPETING = "u-dddddddddddddddd";
+const SCOPED_EXPIRED = "u-eeeeeeeeeeeeeeee";
 const incisos = Array.from({ length: 8 }, (_, i) => `${["I", "II", "III", "IV", "V", "VI", "VII", "VIII"][i]} - exigência número ${i + 1} do procedimento descrito, com texto suficiente para pesar no limite de caracteres do trecho.`);
 const PAGES = [
   { page: 1, text: ["Art. 1o O procedimento obedece às regras seguintes:", ...incisos.slice(0, 4)].join("\n") },
@@ -72,7 +75,7 @@ beforeEach(() => {
 afterAll(async () => {
   if (!available) return;
   const { getPool, closePool } = await import("../src/lib/db");
-  await getPool().query("DELETE FROM documents WHERE id = ANY($1)", [[ID, EXPIRED]]);
+  await getPool().query("DELETE FROM documents WHERE id = ANY($1)", [[ID, EXPIRED, SCOPED, COMPETING, SCOPED_EXPIRED]]);
   await closePool();
 });
 
@@ -100,6 +103,25 @@ describe.skipIf(!available)("GET /api/documents/{id}/articles/{artigo}", () => {
     expect((await call("../x", "1", TOKEN)).status).toBe(400);
     await insert(EXPIRED, hashToken(TOKEN), new Date(Date.now() - 1000));
     expect((await call(EXPIRED, "1", TOKEN)).status).toBe(404);
+  });
+});
+
+describe.skipIf(!available)("busca com documento selecionado", () => {
+  it("restringe busca lexical e vetorial ao documento, à sessão e à validade", async () => {
+    const { hybridSearch } = await import("../src/lib/search");
+    const valid = new Date(Date.now() + 3_600_000);
+    const owner = hashToken(TOKEN);
+    await insert(SCOPED, owner, valid);
+    await insert(COMPETING, owner, valid);
+    await insert(SCOPED_EXPIRED, owner, new Date(Date.now() - 1000));
+    for (const mode of ["text", "vector", "hybrid"] as const) {
+      const scope = { collection: "minha", sessionHash: hashToken(TOKEN), mode } as const;
+      const candidates = await hybridSearch("exigência procedimento", { ...scope, docId: SCOPED });
+      expect([...new Set(candidates.map((c) => c.docId))]).toEqual([SCOPED]);
+      await expect(hybridSearch("exigência procedimento", { ...scope, docId: SCOPED, sessionHash: hashToken(OTHER) })).resolves.toEqual([]);
+      await expect(hybridSearch("exigência procedimento", { ...scope, docId: SCOPED_EXPIRED })).resolves.toEqual([]);
+      await expect(hybridSearch("exigência procedimento", { ...scope, docId: SCOPED, collection: "exemplos" })).resolves.toEqual([]);
+    }
   });
 });
 

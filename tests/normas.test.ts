@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { openPdf, readPages } from "@/lib/ingest";
+import { citableUnits, pickScopedUnit } from "@/lib/normas/cite";
+import { queryTerms, termVariants } from "@/lib/search";
 import { formatCitation, locate, parseNormas, romanToInt, stripPageFurniture } from "@/lib/normas/parser";
 
 const page = (n: number, ...lines: string[]) => ({ page: n, text: lines.join("\n") });
@@ -132,6 +134,17 @@ describe("parseNormas: estrutura e cabeçalho/rodapé", () => {
 });
 
 describe("citação por artigo", () => {
+  it("prioriza a flexão específica sem casar fragmentos de outras palavras", () => {
+    const { artigos: [artigo] } = parseNormas([page(1,
+      "Art. 1o A obra de arte passa por revisão anual:",
+      "I - O relatório descreve as obras catalogadas;",
+      "II - O departamento define o horário.",
+    )]);
+    const terms = queryTerms("Quais obras aparecem no relatório catalogado?").map(termVariants);
+    const unit = pickScopedUnit(citableUnits(artigo!, 1), terms);
+    expect(unit?.alvo).toEqual({ artigo: 1, inciso: "I", alinea: null });
+  });
+
   it("formata a citação completa", () => {
     expect(formatCitation({ artigo: 42, paragrafo: "1", inciso: "II" })).toBe("Art. 42, §1º, II");
     expect(formatCitation({ artigo: 20, paragrafo: "único" })).toBe("Art. 20, parágrafo único");

@@ -1,6 +1,6 @@
 import { getEnv } from "./env";
-import { citableUnits, formatCitation, pickDestaque, pickUnit, unitSnippet, validateCitation } from "./normas/cite";
-import { queryTerms, type Candidate } from "./search";
+import { citableUnits, formatCitation, pickDestaque, pickScopedUnit, pickUnit, unitSnippet, validateCitation } from "./normas/cite";
+import { queryTerms, termVariants, type Candidate } from "./search";
 
 export const NOT_FOUND_MESSAGE = "Não encontrei isso nos documentos";
 
@@ -120,6 +120,7 @@ export function pickSnippet(content: string, question: string, maxChars = SNIPPE
  */
 export function buildCitations(evidence: Candidate[], question: string): Citation[] {
   const terms = evidence.some((c) => c.norma) ? queryTerms(question) : [];
+  const variants = evidence.some((c) => c.documentScoped) ? terms.map(termVariants) : [];
   const seen = new Set<string>();
   const out: Citation[] = [];
   for (const c of evidence) {
@@ -128,7 +129,8 @@ export function buildCitations(evidence: Candidate[], question: string): Citatio
       out.push({ ...base, page: c.page, snippet: pickSnippet(c.content, question) });
       continue;
     }
-    const unit = pickUnit(citableUnits(c.norma.node, c.norma.artigo), terms);
+    const units = citableUnits(c.norma.node, c.norma.artigo);
+    const unit = c.documentScoped ? pickScopedUnit(units, variants) : pickUnit(units, terms);
     if (!unit) continue;
     const snippet = unitSnippet(unit.node.text, SNIPPET_CHARS);
     if (!validateCitation(c.norma.node, unit.alvo, snippet)) continue;

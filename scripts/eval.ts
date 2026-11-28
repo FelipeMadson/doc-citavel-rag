@@ -142,9 +142,17 @@ async function main() {
 
   // --split=dev: só as perguntas de desenvolvimento, para ajustar limiar e recusa sem olhar o teste.
   const only = args.find((a) => a.startsWith("--split="))?.slice(8);
-  const questions = (await loadQuestions()).filter((q) => !only || q.split === only);
+  const holdout = only === "holdout";
+  const holdoutFile = path.join(import.meta.dirname, "..", "eval", "perguntas-holdout.jsonl");
+  const questions = (await loadQuestions(holdout ? holdoutFile : undefined)).filter((q) => !only || q.split === only);
+  if (questions.length === 0) throw new Error(`Nenhuma pergunta disponível para o conjunto ${only ?? "padrão"}.`);
   const results = new Map<Mode, Outcome[]>();
   for (const m of MODES) results.set(m.id, await run(m, questions));
+
+  if (holdout || args.includes("--resumo")) {
+    console.log(table(results, () => true));
+    return;
+  }
 
   const isTest = (o: Outcome) => o.question.split === "teste";
   const isDev = (o: Outcome) => o.question.split === "dev";
@@ -173,7 +181,7 @@ async function main() {
     "",
     `${t.nAnswerable + d.nAnswerable} perguntas com gabarito (regulamento de graduação do IFB) e ${t.nRefusals + d.nRefusals} fora do documento, com recusa esperada. Banco: 3 PDFs de exemplo disputando o ranking. Embeddings multilíngues locais, resposta extrativa (sem LLM). Como pontuar e quem escreveu: [README](README.md).`,
     "",
-    `As perguntas se dividem em **desenvolvimento** (${d.nAnswerable} com gabarito + ${d.nRefusals} de recusa), olhadas ao ajustar limiar e recusa, e **teste** (${t.nAnswerable} + ${t.nRefusals}), que não foram consultadas ao ajustar. O número a citar é o do teste.`,
+    `Os conjuntos de **desenvolvimento** (${d.nAnswerable} com gabarito + ${d.nRefusals} de recusa) e de **regressão histórica** (${t.nAnswerable} + ${t.nRefusals}) servem para comparar versões. A medição independente usa --split=holdout.`,
     "",
     "## Teste",
     "",

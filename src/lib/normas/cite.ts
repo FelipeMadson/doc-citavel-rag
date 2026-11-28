@@ -24,14 +24,35 @@ export function citableUnits(artigo: NormaNode & { numero?: number }, numero: nu
   return out;
 }
 
-/** A subunidade que mais casa com a pergunta; sem nenhum termo em comum, o caput (ou a primeira). */
+/** Seleção usada na consulta geral do acervo. */
 export function pickUnit(units: Unidade[], terms: string[]): Unidade | null {
   let best: Unidade | null = null;
   let bestHits = -1;
-  for (const u of units) {
-    const lower = u.node.text.toLowerCase();
-    const hits = terms.filter((t) => lower.includes(t)).length;
+  for (const unit of units) {
+    const text = unit.node.text.toLowerCase();
+    const hits = terms.filter((term) => text.includes(term)).length;
     if (hits > bestHits) {
+      best = unit;
+      bestHits = hits;
+    }
+  }
+  return best;
+}
+
+/** Prioriza cobertura de palavras inteiras e flexões. Desempata pela raridade dos termos entre as subunidades. */
+export function pickScopedUnit(units: Unidade[], terms: string[][]): Unidade | null {
+  const words = units.map(({ node }) => new Set(node.text.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u)));
+  const matches = words.map((tokens) => terms.map((variants) => variants.some((term) => tokens.has(term))));
+  const weights = terms.map((_term, i) => 1 / Math.max(1, matches.filter((hits) => hits[i]).length));
+  let best: Unidade | null = null;
+  let bestHits = -1;
+  let bestSpecificity = -1;
+  for (const [index, u] of units.entries()) {
+    const matched = matches[index] ?? [];
+    const hits = matched.filter(Boolean).length;
+    const specificity = weights.reduce((score, weight, i) => score + (matched[i] ? weight : 0), 0);
+    if (hits > bestHits || (hits === bestHits && specificity > bestSpecificity)) {
+      bestSpecificity = specificity;
       best = u;
       bestHits = hits;
     }

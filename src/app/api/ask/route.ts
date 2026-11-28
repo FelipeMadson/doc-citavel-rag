@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const question = parsed.data.question;
-    const candidates = await hybridSearch(question, { collection: parsed.data.collection, sessionHash: sessionHashFrom(request) });
+    const candidates = await hybridSearch(question, { collection: parsed.data.collection, sessionHash: sessionHashFrom(request), docId: parsed.data.docId });
     return NextResponse.json(await composeAnswer(question, candidates));
   } catch (error) {
     return internalError(error);

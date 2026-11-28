@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 export const questionSchema = z.object({
-  id: z.string().regex(/^[qr]\d{2}$/),
+  id: z.string().regex(/^[qrh]\d{2}$/),
   pergunta: z.string().min(8),
   documento: z.string().nullable(),
   /** Onde a resposta está. Ausente nas perguntas fora do documento. */
@@ -18,8 +18,8 @@ export const questionSchema = z.object({
     .nullable(),
   /** true: a resposta correta é recusar. */
   recusa: z.boolean().optional(),
-  /** 'dev': usadas para ajustar limiar e recusa. 'teste': só medidas, nunca olhadas ao ajustar. */
-  split: z.enum(["dev", "teste"]),
+  /** 'dev': usadas para ajustar limiar e recusa. 'teste': regressão histórica; 'holdout': medição independente. */
+  split: z.enum(["dev", "teste", "holdout"]),
 });
 
 export type EvalQuestion = z.infer<typeof questionSchema>;

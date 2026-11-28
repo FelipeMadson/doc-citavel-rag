@@ -3,9 +3,12 @@ import { z } from "zod";
 export const MAX_QUESTION_CHARS = 500;
 export const MIN_QUESTION_CHARS = 3;
 
+export const docIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "id de documento inválido");
+
 export const askBodySchema = z
   .object({
     collection: z.enum(["exemplos", "minha"], { error: 'collection deve ser "exemplos" ou "minha"' }).default("exemplos"),
+    docId: docIdSchema.optional(),
     question: z
       .string({ error: "question deve ser texto" })
       .transform(normalizeQuestion)
@@ -17,8 +20,6 @@ export const askBodySchema = z
 export const collectionQuerySchema = z
   .enum(["exemplos", "minha"], { error: 'collection deve ser "exemplos" ou "minha"' })
   .default("exemplos");
-
-export const docIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "id de documento inválido");
 
 export const pageParamSchema = z
   .string({ error: "página inválida" })
