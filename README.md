@@ -31,11 +31,13 @@ curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual 
 | --- | --- |
 | Tamanho do arquivo | 10 MB, começando com `%PDF-` |
 | Páginas | até 150 |
+| Trechos gerados | até 2000 (recusado antes de gerar embeddings) |
+| Texto extraído | até 1,5 milhão de caracteres |
 | Documentos por sessão | 3 |
 | Uploads por IP | 5 por hora (`UPLOAD_RATE_LIMIT_MAX`) |
 | Validade | 24 h; vencidos somem das consultas e são removidos a cada upload ou por `npm run cleanup` |
 
-Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona; um PDF de 145 páginas e 4 MB levou cerca de 12 s na máquina de desenvolvimento, com o modelo de embeddings ainda frio. O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
+Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona e o tempo vem quase todo dos embeddings, que usam a CPU: um PDF de 140 páginas (cerca de 560 trechos) levou de 10 a 16 s com a máquina livre, e de 1 a 2 min quando ela estava ocupada. A interface avisa "de 15 s a 2 min". O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
 
 ![Envio do PDF da própria instituição e consulta sobre ele](docs/upload.png)
 
@@ -55,7 +57,7 @@ Capturas da aplicação local com o banco real.
 
 ## Rodar localmente
 
-Use Node.js 20+ e PostgreSQL com a extensão `vector` (pgvector). Sem Postgres local, suba um com Docker (porta 5433, banco `docrag`, igual ao `.env.example`):
+Use Node.js e PostgreSQL com a extensão `vector` (pgvector). Sem Postgres local, suba um com Docker (porta 5433, banco `docrag`, igual ao `.env.example`):
 
 ```sh
 docker run -d --name docrag-pg -p 5433:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=docrag pgvector/pgvector:pg16
@@ -81,7 +83,7 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | --- | --- | --- |
 | `npm run lint` | ESLint em todo o projeto | sem erros |
 | `npm run typecheck` | TypeScript estrito (gera os tipos do Next antes) | sem erros |
-| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 56 testes, 5 arquivos |
+| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 78 testes passam e 1 é ignorado, em 6 arquivos |
 | `npm run build` | build de produção do Next.js | compila |
 | `npm run eval` | 10 perguntas contra o banco indexado: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |
 | `EVAL_LOCAL_FILE=… npm run eval:local` | Avalia um PDF seu, que não vai para o repositório: o JSON `{pdf, questions:[{question, pages}]}` (`pages: null` espera recusa) fica fora do versionamento (`eval-local*.json`, `*.local.json`) | todas corretas |
@@ -90,11 +92,13 @@ Executado em clone limpo, com Postgres real. A avaliação exige o banco com o c
 
 Consultas curtas ("margens") não dependem só da similaridade semântica: trecho cujo título de seção traz um termo da pergunta, ou que contém todos os termos dela, é aceito com cosseno baixo (piso 0,1); sumários e títulos soltos nunca são evidência.
 
+Pergunta com termo que não aparece em nenhum trecho da coleção (por exemplo, "futebol" num manual acadêmico) é recusada com `grounded=false`. Os documentos enviados expiram em 24 h; `npm run cleanup` remove os vencidos.
+
 Consulte o [contrato da API](docs/api.md).
 
 ## Limites de consulta
 
-Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada sobrescrever `X-Forwarded-For` (o primeiro IP é usado) ou `X-Real-IP` e o servidor de aplicação aceitar tráfego apenas desse proxy. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.
+Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada definir `X-Real-IP` ou `X-Forwarded-For` e o servidor de aplicação aceitar tráfego apenas desse proxy. `X-Real-IP` tem prioridade; sem ele, `X-Forwarded-For` é lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.
 
 <details>
 <summary>Versão anterior da interface</summary>

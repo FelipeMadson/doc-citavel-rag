@@ -18,7 +18,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 
 ## Enviar um PDF
 
-`POST /api/documents` com `multipart/form-data`: campo `file` (obrigatório) e `title` (opcional, até 120 caracteres; padrão: nome do arquivo). A ingestão é síncrona (extração, chunking, embeddings e índice textual) e a resposta só vem ao final. Um PDF de 145 páginas leva cerca de 12 s.
+`POST /api/documents` com `multipart/form-data`: campo `file` (obrigatório) e `title` (opcional, até 120 caracteres; padrão: nome do arquivo). A ingestão é síncrona (extração, chunking, embeddings e índice textual) e a resposta só vem ao final. Um PDF de 140 páginas leva de 10 a 16 s com a máquina livre e de 1 a 2 min sob carga (o tempo vem dos embeddings).
 
 | Limite | Valor |
 | --- | --- |

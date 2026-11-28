@@ -415,7 +415,7 @@ export default function Home() {
             <p id="upload-limits">Até 10 MB e 150 páginas por PDF. Limite de 3 PDFs por sessão.</p>
             <p id="upload-retention"><strong>Os arquivos são apagados em 24 horas.</strong> Evite enviar PDFs com dados pessoais.</p>
             <div role="status" aria-live="polite" className="upload-status">
-              {mutation === "upload" ? "Lendo páginas… PDFs longos podem levar ~15 s." : fileStatus}
+              {mutation === "upload" ? "Lendo páginas… PDFs longos podem levar de 15 s a 2 min." : fileStatus}
             </div>
             {uploadError && <p role="alert" className="notice error">{uploadError}</p>}
           </section>
