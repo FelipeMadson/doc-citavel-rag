@@ -2,7 +2,7 @@
   "name": "doc-citavel-rag",
   "version": "0.1.0",
   "private": true,
-  "description": "Perguntas e respostas sobre PDFs públicos com citação de página e recusa quando não há resposta.",
+  "description": "Pergunte a qualquer PDF de normas ou regulamentos com busca híbrida (PostgreSQL + pgvector), citação por página e recusa sem evidência.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
