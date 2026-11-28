@@ -325,7 +325,7 @@ export default function Home() {
             </div>}
             {result?.grounded && citation && <div className="result-spread">
               <section className="finding">
-                <p className="kicker">{extractive ? "FUNDAMENTO LOCALIZADO" : "RESPOSTA"}</p>
+                <p className="kicker">{extractive ? (active === 0 ? "FUNDAMENTO LOCALIZADO" : "FONTE CONSULTADA") : "RESPOSTA"}</p>
                 <h2>{lastQuestion.current}</h2>
                 <div className="verdict">{citationLink(active, true)}</div>
                 {citation.path && <p className="finding-path">{citation.path}</p>}
