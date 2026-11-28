@@ -223,3 +223,18 @@ blockquote, .answer { margin: 0; font: 400 1rem/1.65 var(--font-ui), sans-serif;
   .chip, .page-chip, .primary { transition: none; }
   .chip:hover, .page-chip:hover, .primary:not(:disabled):active { transform: none; }
 }
+
+
+.intro-grid, .sources-slot, .reader-content { position: relative; }
+.sources-slot > .sources[inert] { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.reader-page-layer { position: absolute; inset: 0 4px; background: var(--paper); }
+.reader-page-layer:has([inert]) { pointer-events: none; }
+.page-scroll:has(mark)::before, .page-scroll:has(mark)::after {
+  content: "";
+  display: block;
+  height: var(--reader-edge, 0px);
+}
+.passages-together { animation: arrive 180ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .passages-together { animation: appear 140ms ease-out both; }
+}

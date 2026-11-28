@@ -75,16 +75,18 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
-function Highlight({ text, snippet, reduced, direction }: { text: string; snippet: string; reduced: boolean; direction: number }) {
+function Highlight({ text, snippet, reduced }: { text: string; snippet: string; reduced: boolean }) {
   const mark = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const ink = useRef<HTMLSpanElement>(null);
+  const present = useIsPresent();
   const split = splitHighlight(text, snippet);
 
   useEffect(() => {
     const pane = scroll.current;
     const highlight = mark.current;
     if (!pane || !highlight) return;
+    pane.style.setProperty("--reader-edge", pane.clientHeight / 2 + "px");
     const box = highlight.getBoundingClientRect();
     const viewport = pane.getBoundingClientRect();
     const scale = viewport.height / pane.offsetHeight || 1;
@@ -152,17 +154,32 @@ function Highlight({ text, snippet, reduced, direction }: { text: string; snippe
   }, [text, snippet, reduced]);
 
   return (
-    <div className="page-window">
+    <div className="page-window" inert={!present}>
       <div className="page-scroll" ref={scroll} tabIndex={0} role="region" aria-label="Texto da página">
         {!split && <p className="notice-inline">Não localizei o trecho exato nesta página.</p>}
-        <m.p className="page-text" initial={{ opacity: 0, y: reduced ? 0 : direction * 6 }}
-          animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.12 : 0.18, ease: easeOut }}>
+        <p className="page-text">
           {split ? <>{split.before}<mark ref={mark}>{split.match}</mark>{split.after}</> : text}
           <span aria-hidden="true" className="highlight-ink" ref={ink} />
-        </m.p>
+        </p>
       </div>
     </div>
   );
+}
+
+function CollectionPanel({ children, kind, reduced, headingId, ref }: {
+  children: React.ReactNode; kind: "sources" | "upload"; reduced: boolean; headingId: string; ref?: React.Ref<HTMLElement>;
+}) {
+  const present = useIsPresent();
+  return <m.section ref={ref}
+    className={kind === "sources" ? "sources" : "upload-panel"}
+    aria-labelledby={headingId}
+    inert={!present}
+    initial={{ opacity: 0, y: reduced ? 0 : 4 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: reduced ? 0.12 : 0.18, ease: easeOut }}
+    exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+    {children}
+  </m.section>;
 }
 
 export default function Home() {
@@ -454,8 +471,9 @@ export default function Home() {
             {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><Icon name="example" /> {label}</button>)}
           </div>}
         </section>
+        <AnimatePresence initial={false} mode="popLayout">
         {collection === "minha" && (
-          <section className="upload-panel mode-enter" aria-labelledby="upload-title">
+          <CollectionPanel key="upload" kind="upload" reduced={reduced} headingId="upload-title">
             <h2 id="upload-title">Adicionar regulamento</h2>
             <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={(event) => {
               void uploadFile(event.currentTarget.files);
@@ -489,12 +507,15 @@ export default function Home() {
               {mutation === "upload" ? "PDFs longos podem levar de 15 s a 2 min." : fileStatus}
             </div>
             {uploadError && <p role="alert" className="notice error">{uploadError}</p>}
-          </section>
+          </CollectionPanel>
         )}
+        </AnimatePresence>
       </div>
-      <section id="fontes" key={collection} className="sources mode-enter" aria-labelledby="sources-title">
+      <div id="fontes" className="sources-slot">
+      <AnimatePresence initial={false}>
+      <CollectionPanel key={collection} kind="sources" reduced={reduced} headingId={"sources-title-" + collection}>
           <div className="sources-head">
-            <h2 id="sources-title">{collection === "exemplos" ? "Documentos de exemplo" : "Meus documentos"}</h2>
+            <h2 id={"sources-title-" + collection}>{collection === "exemplos" ? "Documentos de exemplo" : "Meus documentos"}</h2>
             {documents && <span className="mono">{documents.length} {documents.length === 1 ? "PDF" : "PDFs"}</span>}
           </div>
           {catalogError && <div>
@@ -518,7 +539,9 @@ export default function Home() {
               </div>}
             </m.li>
           ))}</AnimatePresence></ul>}
-      </section>
+      </CollectionPanel>
+      </AnimatePresence>
+      </div>
       </div>
       <div className="desk">
         <section id="resposta" tabIndex={-1} className="result" ref={resultPane} inert={modal} aria-label="Resultado" aria-live="polite">
@@ -543,9 +566,9 @@ export default function Home() {
               <h2 className="result-title mode-enter">{lastQuestion.current}</h2>
               <button type="button" className="secondary" onClick={() => document.getElementById("question")?.focus()}>Nova pergunta</button>
             </div>
-            {extractive ? <ol className="passages">
+            {extractive ? <ol className={"passages" + (mobile ? " passages-together" : "")}>
               {citations.map((citation, index) => (
-                <m.li key={index} data-current={drawer && selected === citation} initial={{ opacity: 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.14 : 0.24, delay: reduced ? 0 : Math.min(0.16, index * 0.04), ease: easeOut }}>
+                <m.li key={index} data-current={drawer && selected === citation} initial={mobile ? false : { opacity: 0, y: reduced ? 0 : 6 }} animate={mobile ? undefined : { opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.14 : 0.24, delay: reduced ? 0 : Math.min(0.16, index * 0.04), ease: easeOut }}>
                   <blockquote>{formatExcerpt(citation.snippet)}</blockquote>
                   {citationMarker(citation, index)}
                 </m.li>
@@ -611,7 +634,14 @@ export default function Home() {
                 <button type="button" className="secondary" onClick={(event) => void openCitation(selected, event.currentTarget)}>Tentar novamente</button>
               </div>}
               {!page && !pageError && <div role="status" className="skeleton"><span className="sr-only">Carregando página…</span><i /><i /><i /><i /><i /></div>}
-              {page && <Highlight key={selected.docId + ":" + selected.page + ":" + selected.snippet} text={page.text} snippet={selected.snippet} reduced={reduced} direction={pageDirection} />}
+              <AnimatePresence initial={false}>
+                {page && <m.div key={selected.docId + ":" + selected.page + ":" + selected.snippet}
+                  className="reader-page-layer" initial={{ opacity: 0, y: reduced ? 0 : pageDirection * 6 }}
+                  animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0.12 : 0.18, ease: easeOut }}
+                  exit={{ opacity: 0, transition: { duration: reduced ? 0.12 : 0.18 } }}>
+                  <Highlight text={page.text} snippet={selected.snippet} reduced={reduced} />
+                </m.div>}
+              </AnimatePresence>
             </div>
             <div className="reader-footer">
               <div className="reader-navigation" aria-label="Navegação entre citações">
