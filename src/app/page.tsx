@@ -68,7 +68,7 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export default function Home() {
-  const [question, setQuestion] = useState(initialQuestion);
+  const [question, setQuestion] = useState("");
   const [collection, setCollection] = useState<Collection>("exemplos");
   const [documents, setDocuments] = useState<Document[]>();
   const [catalogError, setCatalogError] = useState(false);
@@ -107,7 +107,7 @@ export default function Home() {
   function chooseCollection(next: Collection) {
     if (next === collection || busy || mutation) return;
     clearAnswer();
-    setQuestion(next === "exemplos" ? initialQuestion : "");
+    setQuestion("");
     setDocuments(undefined);
     setCatalogError(false);
     setUploadError("");
@@ -220,17 +220,14 @@ export default function Home() {
         <header className="masthead">
           <a className="skip" href="#question">Pular para a consulta</a>
           <a className="wordmark" href="/"><span aria-hidden="true">§</span> Doc Citável</a>
-          <a href="#fontes">Acervo <Icon name="down" /></a>
+          <a className="catalog-link" href="#fontes">Acervo <Icon name="down" /></a>
+          <fieldset disabled={busy || !!mutation} className="collection-picker">
+            <legend className="sr-only">Onde buscar</legend>
+            <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Acervo público</span></label>
+            <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Meus PDFs</span></label>
+          </fieldset>
         </header>
         <main>
-          <div className="edition">
-            <span>CONSULTA NORMATIVA</span>
-            <fieldset disabled={busy || !!mutation} className="collection-picker">
-              <legend className="sr-only">Onde buscar</legend>
-              <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span>Acervo público</span></label>
-              <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span>Meus PDFs</span></label>
-            </fieldset>
-          </div>
           <div className="opening" data-private={collection === "minha"}>
             <section className="consultation">
               <h1>O que diz<br />a <em>norma?</em></h1>
@@ -238,7 +235,7 @@ export default function Home() {
               <form onSubmit={ask}>
                 <label htmlFor="question">Sua pergunta</label>
                 <textarea id="question" rows={2} maxLength={500} readOnly={busy} value={question}
-                  placeholder={collection === "exemplos" ? initialQuestion : "O que você quer saber sobre seu PDF?"}
+                  placeholder={collection === "exemplos" ? "Ex.: " + initialQuestion : "O que você quer saber sobre seu PDF?"}
                   onChange={(event) => setQuestion(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -264,7 +261,7 @@ export default function Home() {
                 <p className="sample-path">Capítulo II · Do regime acadêmico<br />Seção I · Do ano letivo</p>
                 <blockquote><strong>Art. 17.</strong> O semestre letivo regular, independentemente do ano civil, terá no <mark>mínimo 100 dias letivos de trabalho acadêmico efetivo</mark>, excluído o tempo reservado aos exames finais, quando houver, conforme a LDB.</blockquote>
                 <p className="sample-note"><span>§ 1º</span> Considera-se dia letivo aquele programado no calendário acadêmico para aula e/ou outras atividades pedagógicas.</p>
-                <div className="sample-footer"><span>Regulamento de graduação</span><a href="https://ifb.edu.br/attachments/article/30164/NOVAodp.pdf#page=9" target="_blank" rel="noreferrer">p. 9 <Icon name="external" /></a></div>
+                <div className="sample-footer"><span>Exemplo ilustrativo</span><a href="https://ifb.edu.br/attachments/article/30164/NOVAodp.pdf#page=9" target="_blank" rel="noreferrer">p. 9 <Icon name="external" /></a></div>
               </div>
             </aside> : <section className="upload-panel" aria-labelledby="upload-title">
             <h2 id="upload-title">Adicionar regulamento</h2>
@@ -330,8 +327,8 @@ export default function Home() {
               <section className="finding">
                 <p className="kicker">{extractive ? "FUNDAMENTO LOCALIZADO" : "RESPOSTA"}</p>
                 <h2>{lastQuestion.current}</h2>
-                <div className="verdict">{citationLink(0, true)}</div>
-                {citations[0]?.path && <p className="finding-path">{citations[0].path}</p>}
+                <div className="verdict">{citationLink(active, true)}</div>
+                {citation.path && <p className="finding-path">{citation.path}</p>}
                 {!extractive && <p className="generated-answer">{splitAnswer(result.answer).map((part, key) => typeof part === "string" ? part :
                     <span key={key}>{citationLink(citations.findIndex((item) => item.page === part.page &&
                       (!part.title || item.docTitle.includes(part.title) || part.title.includes(item.docTitle)))) ?? ("[p. " + part.page + "]")}</span>)}</p>}
@@ -339,7 +336,7 @@ export default function Home() {
                 {citations.length > 1 && <section className="related-sources" aria-labelledby="related-title">
                   <h3 id="related-title">Também consultados</h3>
                   <ul className="other-citations">
-                    {citations.slice(1).map((item, index) => <li key={index} data-active={index + 1 === active}>{citationLink(index + 1)}<small> · p. {item.page}</small></li>)}
+                    {citations.map((item, index) => index !== active && <li key={index}>{citationLink(index)}<small> · p. {item.page}</small></li>)}
                   </ul>
                 </section>}
               </section>
