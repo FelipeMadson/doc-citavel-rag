@@ -88,6 +88,100 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+function paintInk(layer: HTMLSpanElement, highlight: HTMLElement, delay?: number, stagger = 0) {
+  const paragraph = layer.parentElement!;
+  const origin = paragraph.getBoundingClientRect();
+  const scale = origin.width / paragraph.offsetWidth || 1;
+  const lines = Array.from(highlight.getClientRects(), (bounds, index) => {
+    const line = document.createElement("i");
+    line.style.left = (bounds.left - origin.left) / scale + "px";
+    line.style.top = (bounds.top - origin.top) / scale + "px";
+    line.style.width = bounds.width / scale + "px";
+    line.style.height = bounds.height / scale + "px";
+    if (delay !== undefined) {
+      line.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+        duration: 380, delay: delay + index * stagger, easing: "cubic-bezier(.16, 1, .3, 1)", fill: "both",
+      });
+    }
+    return line;
+  });
+  layer.replaceChildren(...lines);
+  paragraph.toggleAttribute("data-ink", lines.length > 0);
+  return lines.length;
+}
+
+function ReaderPreview({ hidden }: { hidden: boolean }) {
+  const panel = useRef<HTMLElement>(null);
+  const badge = useRef<HTMLSpanElement>(null);
+  const page = useRef<HTMLSpanElement>(null);
+  const excerpt = useRef<HTMLElement>(null);
+  const ink = useRef<HTMLSpanElement>(null);
+  const timeline = useRef<Animation[]>([]);
+
+  function play(delay = 0) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !panel.current?.getClientRects().length || !badge.current || !page.current || !ink.current || !excerpt.current) return;
+    for (const animation of timeline.current) animation.cancel();
+    const lines = paintInk(ink.current, excerpt.current, delay + 180, 75);
+    timeline.current = [
+      badge.current.animate([
+        { opacity: 0, transform: "translateY(-12px) scale(.9)" },
+        { opacity: 1, transform: "translateY(2px) scale(1.06)", offset: 0.62 },
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+      ], { duration: 320, delay, easing: "cubic-bezier(.16, 1, .3, 1)", fill: "both" }),
+      page.current.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 160, delay: delay + 440 + lines * 75, fill: "both",
+      }),
+    ];
+  }
+
+  useEffect(() => {
+    const layer = ink.current;
+    const highlight = excerpt.current;
+    const paragraph = layer?.parentElement;
+    if (!layer || !highlight || !paragraph) return;
+    play(680);
+    let width = paragraph.offsetWidth;
+    const resize = new ResizeObserver(() => {
+      if (paragraph.offsetWidth === width) return;
+      width = paragraph.offsetWidth;
+      if (width && paragraph.hasAttribute("data-ink")) paintInk(layer, highlight);
+    });
+    resize.observe(paragraph);
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const clear = () => {
+      for (const animation of timeline.current) animation.cancel();
+      paragraph.removeAttribute("data-ink");
+      layer.replaceChildren();
+    };
+    preference.addEventListener("change", clear);
+    return () => {
+      resize.disconnect();
+      preference.removeEventListener("change", clear);
+      clear();
+    };
+  }, []);
+
+  return (
+    <figure ref={panel} className="reader-preview arrival" hidden={hidden} tabIndex={0} aria-labelledby="preview-title"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") play(); }}
+      onFocus={() => play()}>
+      <div className="preview-heading">
+        <span>Prévia do leitor</span>
+        <span className="mono preview-citation"><span className="reader-citation" ref={badge}>[1]</span><span ref={page}>p. 14</span></span>
+      </div>
+      <div className="preview-paper">
+        <h2 id="preview-title">Guia de Agentes de Tratamento e Encarregado</h2>
+        <p className="page-text preview-excerpt">
+          Cabe, contudo, frisar, que a <mark ref={excerpt}>identificação da controladoria conjunta será contextual e apenas o caso concreto permitirá identificar</mark> em que casos a controladoria conjunta foi estabelecida.
+          <span ref={ink} className="highlight-ink" aria-hidden="true" />
+        </p>
+      </div>
+      <figcaption>ANPD · 2ª versão, abril de 2022</figcaption>
+    </figure>
+  );
+}
+
 function Highlight({ text, snippet, reduced }: { text: string; snippet: string; reduced: boolean }) {
   const mark = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -131,25 +225,7 @@ function Highlight({ text, snippet, reduced }: { text: string; snippet: string; 
     const highlight = mark.current;
     const paragraph = layer?.parentElement;
     if (!layer || !highlight || !paragraph || reduced) return;
-    const paint = (animate: boolean) => {
-      const origin = paragraph.getBoundingClientRect();
-      const scale = origin.width / paragraph.offsetWidth || 1;
-      const lines = Array.from(highlight.getClientRects(), (bounds) => {
-        const line = document.createElement("i");
-        line.style.left = (bounds.left - origin.left) / scale + "px";
-        line.style.top = (bounds.top - origin.top) / scale + "px";
-        line.style.width = bounds.width / scale + "px";
-        line.style.height = bounds.height / scale + "px";
-        if (animate) {
-          line.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
-            duration: 380, delay: 140, easing: "cubic-bezier(.16, 1, .3, 1)", fill: "both",
-          });
-        }
-        return line;
-      });
-      layer.replaceChildren(...lines);
-      paragraph.toggleAttribute("data-ink", lines.length > 0);
-    };
+    const paint = (animate: boolean) => paintInk(layer, highlight, animate ? 140 : undefined);
     let width = paragraph.offsetWidth;
     paint(true);
     const resize = new ResizeObserver(() => {
@@ -349,8 +425,8 @@ export default function Home() {
   }
 
   async function run(text: string) {
-    setUploadError("");
     if (!canAsk || text.trim().length < 3) return;
+    setUploadError("");
     clearAnswer();
     setBusy(true);
     lastQuestion.current = text;
@@ -452,22 +528,22 @@ export default function Home() {
       <header className="masthead" inert={modal}>
         <a className="skip" href="#question">Pular para a consulta</a>
         <span className="wordmark"><span className="wordmark-icon"><Icon name="document" /></span> Doc Citável</span>
-        <a className="link-block" href="#fontes">Documentos{documents && ` (${documents.length})`} <Icon name="down" /></a>
+        <a className="link-block" href="#fontes">Documentos <Icon name="down" /></a>
       </header>
     <main className="workspace">
       <div inert={modal}>
       <div className="intro-grid">
         <section id="consulta" className="intro" aria-labelledby="intro-title">
-          <h1 id="intro-title">Pergunte aos documentos e confira a página</h1>
-          <p>Consulte regulamentos de exemplo ou envie seu PDF. Cada resposta indica de onde veio.</p>
-          <fieldset className="collection-picker" data-collection={collection} disabled={busy || !!mutation}>
+          <h1 id="intro-title" className="arrival">Pergunte aos documentos e confira a página</h1>
+          <p className="arrival">Consulte regulamentos de exemplo ou envie seu PDF. Cada resposta indica de onde veio.</p>
+          <fieldset className="collection-picker arrival" data-collection={collection} disabled={busy || !!mutation}>
             <legend>Onde buscar</legend>
             <div>
               <label><input type="radio" name="collection" checked={collection === "exemplos"} onChange={() => chooseCollection("exemplos")} /><span><b>Exemplos</b></span></label>
               <label><input type="radio" name="collection" checked={collection === "minha"} onChange={() => chooseCollection("minha")} /><span><b>Meus PDFs</b></span></label>
             </div>
           </fieldset>
-          <form className="query-form" onSubmit={ask}>
+          <form className="query-form arrival" onSubmit={ask}>
             <label htmlFor="question">Sua pergunta</label>
             <textarea id="question" rows={2} readOnly={busy} maxLength={500} value={question}
               onChange={(event) => setQuestion(event.target.value)}
@@ -481,16 +557,17 @@ export default function Home() {
               aria-describedby="question-hint" />
             <div className="form-actions">
               <p className="form-hint" id="question-hint">{collection === "minha" && !documents?.length ? "Adicione um PDF para consultar." : "Enter envia · Shift+Enter quebra a linha"}</p>
-              <button className="primary" type="submit" aria-busy={busy} disabled={!canAsk || question.trim().length < 3}>
+              <button className="primary" type="submit" aria-busy={busy} aria-disabled={!canAsk || question.trim().length < 3}>
                 {busy ? "Consultando…" : "Consultar"} <Icon name="next" />
               </button>
             </div>
           </form>
-          <div className="examples" inert={collection !== "exemplos"} role="group" aria-label="Perguntas de exemplo">
+          <div className="examples arrival" inert={collection !== "exemplos"} role="group" aria-label="Perguntas de exemplo">
             <span className="section-label">Experimente com exemplos</span>
             {examples.map(({ label, question }) => <button type="button" className="example" key={question} aria-disabled={!canAsk} onClick={() => { if (canAsk) { setQuestion(question); void run(question); } }}><Icon name="example" /> {label}</button>)}
           </div>
         </section>
+        <ReaderPreview hidden={collection !== "exemplos"} />
         <AnimatePresence initial={false} mode="popLayout">
         {collection === "minha" && (
           <CollectionPanel key="upload" kind="upload" reduced={reduced} headingId="upload-title">

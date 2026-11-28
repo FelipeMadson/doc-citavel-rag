@@ -1,5 +1,7 @@
 # Doc Citável RAG
 
+![Demonstração da prévia animada, consulta de exemplo e abertura do trecho citado](docs/demo.gif)
+
 **Pergunte ao regulamento da sua instituição.** Envie o PDF de regras da sua escola, empresa ou órgão e faça perguntas em linguagem natural; cada resposta traz a página citada e abre o trecho no contexto. Quando não há evidência no documento, a aplicação recusa em vez de inventar.
 
 - **Seu PDF, sem cadastro:** o upload cria uma coleção privada ligada ao seu navegador (cookie `httpOnly`). Ninguém mais lê, busca ou apaga o que você enviou, e tudo expira em 24 horas.
