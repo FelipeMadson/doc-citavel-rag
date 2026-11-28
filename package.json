@@ -10,6 +10,7 @@
     "download": "tsx scripts/download.ts",
     "ingest": "tsx scripts/ingest.ts",
     "eval": "tsx scripts/eval.ts",
+    "diagnostico": "tsx scripts/diagnostico.ts",
     "eval:regression": "tsx scripts/eval-regression.ts",
     "normas:cobertura": "tsx scripts/normas-cobertura.ts",
     "eval:local": "tsx scripts/eval-local.ts",
