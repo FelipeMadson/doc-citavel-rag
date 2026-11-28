@@ -49,6 +49,16 @@ npm run eval -- "pergunta livre"     # candidatos de cada modo para uma pergunta
 npm run normas:cobertura             # parser hierárquico + conferência do gabarito
 ```
 
+## Contaminação do conjunto de teste e holdout
+
+O conjunto `teste` **está contaminado**: seus erros foram vistos antes de duas decisões estruturais (trecho de no máximo 700 caracteres, porque o embedding só lê ~128 tokens, e a exclusão do preâmbulo do índice). O limiar `STRONG_COSINE_ARTIGO` (0,65) foi ajustado depois, olhando só as 15 perguntas `dev`, e o teste foi rodado uma única vez com ele (resultado em [`resultados.md`](resultados.md)). Mesmo assim, o número do teste é otimista e não é uma estimativa limpa de generalização. O 0,65 também fica a 0,013 de distância do cosseno de r03 (0,637): é um ajuste fino a uma pergunta, não uma margem folgada.
+
+Para uma medida limpa existe [`perguntas-holdout.jsonl`](perguntas-holdout.jsonl), **vazio de propósito**: as perguntas devem ser escritas por uma pessoa (o Felipe), sem olhar o índice nem os erros acima, e só rodadas uma vez, no fim. Formato: o mesmo de `perguntas.jsonl`, uma linha por pergunta, com `"split":"holdout"`, ids `h01`, `h02`… (a regra `^[qr]\d{2}$` do schema ainda não aceita esses ids nem esse split; ajuste `eval/perguntas.ts` ao preencher) e gabarito (`artigo`, `paragrafo`, `inciso`, `paginas`) conferido com `npm run normas:cobertura`.
+
+```json
+{"id":"h01","pergunta":"…","documento":"ifb-odp-graduacao","gabarito":{"artigo":0,"paragrafo":null,"inciso":null,"paginas":[1]},"split":"holdout"}
+```
+
 ## Limites
 
 - 49 perguntas dão margem de erro grande: um acerto vale ~2 pontos percentuais. Compare modos entre si, não decimais.

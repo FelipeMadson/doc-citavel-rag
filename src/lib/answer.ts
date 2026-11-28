@@ -41,6 +41,12 @@ const SNIPPET_CHARS = 320;
 /** Acima deste cosseno, um trecho vale como evidência mesmo sem casar nenhum termo no full-text. */
 export const STRONG_COSINE = 0.6;
 
+/**
+ * Trecho por artigo sem nenhum respaldo lexical (fora do full-text) só vale como evidência com cosseno acima disto:
+ * o embedding lê ~128 tokens e aproxima assuntos vizinhos (estágio x carga horária do curso), então precisa de mais margem.
+ */
+export const STRONG_COSINE_ARTIGO = 0.65;
+
 /** Trechos com menos caracteres úteis que isso são só um título e não servem de evidência. */
 export const MIN_EVIDENCE_CHARS = 10;
 
@@ -63,7 +69,7 @@ export function selectEvidence(candidates: Candidate[], minCosine: number): Cand
     .filter((c) => !isTableOfContents(c.content))
     .filter(
       (c) =>
-        (c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= STRONG_COSINE)) ||
+        (c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= (c.norma ? STRONG_COSINE_ARTIGO : STRONG_COSINE))) ||
         // Evidência lexical: o texto e a seção cobrem todos os termos da pergunta. Cobertura parcial não basta.
         (c.allTerms === true && c.ranks.text > 0 && c.cosine >= LEXICAL_MIN_COSINE),
     )

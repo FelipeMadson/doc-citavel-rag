@@ -85,7 +85,7 @@ Com `openai`/`anthropic`, defina a chave correspondente no `.env`; se a chamada 
 | --- | --- | --- |
 | `npm run lint` | ESLint em todo o projeto | sem erros |
 | `npm run typecheck` | TypeScript estrito (gera os tipos do Next antes) | sem erros |
-| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 106 testes passam e 1 é ignorado (os de upload, sem Postgres acessível), em 8 arquivos |
+| `npm test` | testes unitários, de rota e de upload com Postgres real: validação, limites, isolamento entre sessões e expiração (Vitest) | 108 testes passam e 1 é ignorado (placeholder "sem banco", só aparece sem Postgres), em 8 arquivos; `npm run test:coverage` mede a cobertura de `src/lib` |
 | `npm run build` | build de produção do Next.js | compila |
 | `npm run eval` | Linha de base aberta: 49 perguntas de aluno com gabarito (artigo, parágrafo, inciso, página) e 10 fora do documento, comparando só vetor, só tsvector, híbrido RRF e híbrido com chunk por artigo, com separação desenvolvimento/teste e acerto de citação por artigo e subunidade. Grava `eval/resultados.md` | veja [eval/resultados.md](eval/resultados.md) |
 | `npm run eval:regression` | As 10 perguntas de regressão do índice de exemplos: 7 conferem documento e página citados, 3 conferem a recusa | 10/10 |

@@ -35,6 +35,24 @@ describe("aninhamento: norma citada dentro de um artigo", () => {
   });
 });
 
+describe("fim do articulado", () => {
+  it("não absorve a resolução de aprovação no último artigo", () => {
+    const r = parseNormas([
+      page(1, "Art. 1o A.", "Art. 2o B.", "Art. 3o Este Regimento entra em vigor na data de sua publicação."),
+      page(2, "RESOLUÇÃO CONSUP / IFCE Nº 206, DE 29 DE JULHO DE 2024", "RESOLVE:", "Art. 1º Aprovar, ad referendum, as alterações."),
+    ]);
+    expect(r.artigos.map((a) => a.numero)).toEqual([1, 2, 3]);
+    expect(r.artigos[2]?.text).toBe("Este Regimento entra em vigor na data de sua publicação.");
+    expect(r.artigos[2]?.pageEnd).toBe(1);
+    expect(r.avisos.some((w) => w.includes("Fim do articulado"))).toBe(true);
+  });
+
+  it("RESOLVE antes do Art. 1º é preâmbulo e não encerra nada", () => {
+    const r = parseNormas([page(1, "RESOLUÇÃO Nº 27, DE 2016", "RESOLVE:", "Art. 1o A.", "Art. 2o B.")]);
+    expect(r.artigos).toHaveLength(2);
+  });
+});
+
 describe("chunking por artigo", () => {
   it("um trecho por artigo, com rótulo e caminho de capítulo", () => {
     const chunks = chunkNormas([page(1, "CAPÍTULO I", "DAS REGRAS", "Art. 1o Primeiro.", ...filler(5), "§ 1o Detalhe do segundo.")]);
@@ -89,5 +107,7 @@ describe.skipIf(!existsSync(IFCE))("parseNormas no Regimento do IFCE, com cabeç
     expect(r.artigos.map((a) => a.numero)).toEqual(Array.from({ length: 129 }, (_, i) => i + 1));
     expect(r.linhasRemovidas).toBeGreaterThan(150);
     expect(r.artigos.some((a) => /SEI 23255|pg\. \d+/.test(a.text))).toBe(false);
+    expect(r.artigos[128]?.text).not.toContain("Aprovar");
+    expect(r.artigos[128]?.pageEnd).toBe(108);
   });
 });

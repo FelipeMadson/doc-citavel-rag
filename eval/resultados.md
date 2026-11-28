@@ -1,10 +1,10 @@
 # Resultados da avaliação
 
-Data: 2026-11-28 · commit do código medido: `5f01753` (+ alterações locais ainda não commitadas)
+Data: 2026-11-28 · commit do código medido: `fac7389` (+ alterações locais ainda não commitadas)
 
 49 perguntas com gabarito (regulamento de graduação do IFB) e 10 fora do documento, com recusa esperada. Banco: 3 PDFs de exemplo disputando o ranking. Embeddings multilíngues locais, resposta extrativa (sem LLM). Como pontuar e quem escreveu: [README](README.md).
 
-As perguntas se dividem em **desenvolvimento** (13 com gabarito + 2 de recusa), olhadas ao ajustar limiar e recusa, e **teste** (36 + 8), que não foram consultadas ao ajustar. O número a citar é o do teste.
+As perguntas se dividem em **desenvolvimento** (13 com gabarito + 2 de recusa), olhadas ao ajustar limiar e recusa, e **teste** (36 + 8), que não foram consultadas ao ajustar. O número a citar é o do teste, **com a ressalva de que ele está contaminado** (ver [README](README.md#contaminação-do-conjunto-de-teste-e-holdout)): o limiar `STRONG_COSINE_ARTIGO` foi ajustado só no dev e o teste foi rodado uma única vez depois disso, mas o teste já havia sido visto antes do chunking de 700 caracteres e da exclusão do preâmbulo.
 
 ## Teste
 
@@ -22,7 +22,7 @@ As perguntas se dividem em **desenvolvimento** (13 com gabarito + 2 de recusa), 
 | Só vetor (página) | 38.5% (5/13) | 61.5% (8/13) | 76.9% (10/13) | 23.1% (3/13) | n/a | n/a | 38.5% (5/13) | 100.0% (2/2) |
 | Só tsvector (página) | 53.8% (7/13) | 69.2% (9/13) | 84.6% (11/13) | 61.5% (8/13) | n/a | n/a | 69.2% (9/13) | 0.0% (0/2) |
 | Híbrido RRF (página) | 61.5% (8/13) | 69.2% (9/13) | 69.2% (9/13) | 46.2% (6/13) | n/a | n/a | 69.2% (9/13) | 0.0% (0/2) |
-| Híbrido + chunk por artigo | 69.2% (9/13) | 76.9% (10/13) | 84.6% (11/13) | 69.2% (9/13) | 61.5% (8/13) | 46.2% (6/13) | 92.3% (12/13) | 50.0% (1/2) |
+| Híbrido + chunk por artigo | 69.2% (9/13) | 76.9% (10/13) | 84.6% (11/13) | 69.2% (9/13) | 61.5% (8/13) | 46.2% (6/13) | 92.3% (12/13) | 100.0% (2/2) |
 
 ## Tudo junto
 
@@ -31,7 +31,7 @@ As perguntas se dividem em **desenvolvimento** (13 com gabarito + 2 de recusa), 
 | Só vetor (página) | 36.7% (18/49) | 63.3% (31/49) | 75.5% (37/49) | 26.5% (13/49) | n/a | n/a | 40.8% (20/49) | 100.0% (10/10) |
 | Só tsvector (página) | 42.9% (21/49) | 75.5% (37/49) | 83.7% (41/49) | 51.0% (25/49) | n/a | n/a | 63.3% (31/49) | 80.0% (8/10) |
 | Híbrido RRF (página) | 61.2% (30/49) | 81.6% (40/49) | 85.7% (42/49) | 51.0% (25/49) | n/a | n/a | 67.3% (33/49) | 80.0% (8/10) |
-| Híbrido + chunk por artigo | 65.3% (32/49) | 81.6% (40/49) | 91.8% (45/49) | 67.3% (33/49) | 67.3% (33/49) | 53.1% (26/49) | 85.7% (42/49) | 80.0% (8/10) |
+| Híbrido + chunk por artigo | 65.3% (32/49) | 81.6% (40/49) | 91.8% (45/49) | 67.3% (33/49) | 67.3% (33/49) | 53.1% (26/49) | 85.7% (42/49) | 90.0% (9/10) |
 
 recall@k = um trecho que cobre a página do gabarito aparece entre os k primeiros devolvidos (trecho por artigo cobre as páginas em que o artigo está). "Citou a página certa" = o sistema respondeu e alguma citação final aponta para a página do gabarito. "Citou o artigo certo" e "a subunidade certa" só existem nos trechos por artigo: a citação traz o rótulo (ex.: Art. 22, §2º, II) e ele é igual ao do gabarito ou está dentro dele.
 
@@ -61,6 +61,5 @@ recall@k = um trecho que cobre a página do gabarito aparece entre os k primeiro
 | q33 | Qual o limite de carga horária que posso aproveitar de outros cursos? | Art. 59, §10 (p. 22) | respondeu (top: Art. 7 (§ 1º a § 2º), Art. 12 (§ 1º), Art. 27) |
 | q37 | Falta com atestado médico é abonada? | Art. 67 (p. 24) | respondeu (top: lgpd-agentes-tratamento:p12, Art. 77 (I a VI), Art. 77 (VIII a § 3º)) |
 | q41 | O professor tem prazo para devolver as notas das avaliações? | Art. 64, VII (p. 24) | respondeu (top: Art. 66 (§ 1º a § 5º), Art. 66 (§ 6º), Art. 24) |
-| r03 | Quantas horas de estágio preciso cumprir no curso de Sistemas para Internet? | recusar | respondeu (top: anpd-seguranca-atpp:p12, Art. 12 (§ 1º), anpd-seguranca-atpp:p13) |
 
 Reprodução: `npm run download && npm run db:migrate && npm run ingest -- --force && npm run eval`.

@@ -67,6 +67,8 @@ const ALINEA = /^([a-z])\)\s+(.*)$/u;
 const ESTRUTURAL = /^(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O)\s+([IVXLC]+|[ÚU]NIC[OA])\s*(?:[-–—.:]\s*(.*))?$/iu;
 
 // Norma transcrita entre aspas dentro de outra ("O art. 179 passa a vigorar com a redação: "Art. 179. …").
+/** Ato que começa depois do articulado (resolução que aprova o regimento, anexo). Só vale depois do primeiro artigo e fora de citação. */
+const FIM_ARTICULADO = /^(?:RESOLVE:?\s*$|RESOLUÇÃO(?![\p{L}]).*?N[ºo°]\s*\d)/u;
 const ABRE_CITACAO = /["“]\s*Art\.?\s*\d/;
 const FECHA_CITACAO = /\S["”]\s*$/;
 
@@ -186,7 +188,20 @@ export function parseNormas(pages: RawPage[]): NormaParseada {
     estrutura[pending.nivel] = pending.title ? `${pending.prefix} — ${pending.title}` : pending.prefix;
   };
 
-  for (const { page, text } of lines) {
+  // O timbre do ato seguinte ("INSTITUTO FEDERAL…" em caixa alta) vem antes do "RESOLUÇÃO…": olha até 2 linhas à frente na mesma página.
+  const abreFim = (i: number): boolean => {
+    for (let k = i; k <= i + 2 && lines[k]?.page === lines[i]?.page; k++) {
+      if (FIM_ARTICULADO.test(lines[k]?.text ?? "")) return true;
+      if (!onlyUppercase(lines[k]?.text ?? "")) return false;
+    }
+    return false;
+  };
+
+  for (const [i, { page, text }] of lines.entries()) {
+    if (art && !citacao && abreFim(i)) {
+      avisos.push(`Fim do articulado na p. ${page}: "${text.slice(0, 50)}"; o que vem depois não é artigo da norma.`);
+      break;
+    }
     // Título de capítulo/seção que vem na linha seguinte (inclusive na página seguinte).
     if (pending?.open) {
       const startsNode = ARTIGO.test(text) || ESTRUTURAL.test(text) || PARAGRAFO.test(text);
