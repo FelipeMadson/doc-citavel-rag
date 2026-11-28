@@ -49,6 +49,36 @@ export function unitSnippet(text: string, maxChars: number): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trimEnd()}…`;
 }
 
+export interface Destaque {
+  inicio: number;
+  fim: number;
+}
+
+const MIN_DESTAQUE_CHARS = 12;
+
+/**
+ * Oração (divisão por vírgula, ponto e vírgula, dois-pontos e ponto) do `snippet` com mais termos distintos da pergunta.
+ * Offsets em caracteres do próprio `snippet` (`fim` exclusivo, sem a pontuação final). Determinístico; devolve `undefined`
+ * quando nada se destaca: nenhum termo casa, há empate no topo ou a oração é o trecho inteiro.
+ */
+export function pickDestaque(snippet: string, terms: string[]): Destaque | undefined {
+  if (terms.length === 0) return undefined;
+  const scored: (Destaque & { hits: number })[] = [];
+  for (const m of snippet.matchAll(/[^,;:.]+/g)) {
+    const raw = m[0];
+    const inicio = m.index + (raw.length - raw.trimStart().length);
+    const fim = m.index + raw.trimEnd().length;
+    if (fim - inicio < MIN_DESTAQUE_CHARS) continue;
+    const lower = snippet.slice(inicio, fim).toLowerCase();
+    scored.push({ inicio, fim, hits: terms.filter((t) => lower.includes(t)).length });
+  }
+  scored.sort((a, b) => b.hits - a.hits || a.inicio - b.inicio);
+  const [best, second] = scored;
+  if (!best || best.hits < 1 || second?.hits === best.hits) return undefined;
+  if (best.inicio === 0 && best.fim >= snippet.replace(/…$/, "").trimEnd().replace(/[.,;:]$/, "").length) return undefined;
+  return { inicio: best.inicio, fim: best.fim };
+}
+
 /**
  * Confere uma citação por artigo contra a árvore do trecho, de forma independente de como foi escolhida:
  * o artigo/§/inciso/alínea citado precisa existir ali (via `locate`) e o texto citado precisa vir dele.

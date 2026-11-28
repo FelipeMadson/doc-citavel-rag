@@ -1,5 +1,5 @@
 import { getEnv } from "./env";
-import { citableUnits, formatCitation, pickUnit, unitSnippet, validateCitation } from "./normas/cite";
+import { citableUnits, formatCitation, pickDestaque, pickUnit, unitSnippet, validateCitation } from "./normas/cite";
 import { queryTerms, type Candidate } from "./search";
 
 export const NOT_FOUND_MESSAGE = "Não encontrei isso nos documentos";
@@ -14,6 +14,8 @@ export interface Citation {
   artigo?: number;
   label?: string;
   path?: string | null;
+  /** Só nos trechos por artigo, e só quando uma oração se destaca: offsets (`fim` exclusivo) dentro de `snippet`. */
+  destaque?: { inicio: number; fim: number };
 }
 
 export interface AskResult {
@@ -134,7 +136,8 @@ export function buildCitations(evidence: Candidate[], question: string): Citatio
     const key = `${c.docId}|${label}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ ...base, page: unit.node.pageStart, snippet, artigo: unit.alvo.artigo, label, path: c.section });
+    const destaque = pickDestaque(snippet, terms);
+    out.push({ ...base, page: unit.node.pageStart, snippet, artigo: unit.alvo.artigo, label, path: c.section, ...(destaque && { destaque }) });
   }
   return out;
 }
