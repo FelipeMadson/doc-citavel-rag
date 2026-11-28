@@ -90,7 +90,7 @@ Com só 3 documentos no acervo e nenhuma das 12 perguntas competindo de verdade 
 
 ### Onde errou
 
-- **Recusa (2/4 falharam):** "Qual é o valor da bolsa permanência que o IFB paga?" e "Qual é a nota de corte do SISU para entrar no meu curso?" foram respondidas em vez de recusadas. Nos dois casos o sistema achou um artigo de vocabulário parecido (Art. 69, sobre rendimento acadêmico; Art. 19/51, sobre ingresso e nota de aprovação) com cosseno acima do limiar (0,54–0,63) — são perguntas adversariais de propósito, criadas para testar o limite do limiar, não erros aleatórios.
+- **Recusa (2/4 falharam):** "Posso fazer um intercâmbio internacional como estudante durante a graduação?" (h15) e "Qual é a nota de corte do SISU para entrar no meu curso este ano?" (h16) foram respondidas em vez de recusadas — citando Art. 22/35 e Art. 19/51/57, respectivamente. "Qual é o valor da bolsa permanência...?" (h13) e a pergunta sobre vagas do vestibular (h14) foram recusadas corretamente. (Correção: uma leitura anterior desta seção trocara h13 por h16 nas duas que falham; conferido de novo em `eval/investigacao-holdout.md` e por execução direta em 2026-11-28.) São perguntas adversariais de propósito (vocabulário parecido com Art. 22/35 e Art. 19/51, cosseno acima do limiar), criadas para testar o limite do limiar, não erros aleatórios.
 - **Artigo certo (3/12 falharam):** não investigado a fundo por escopo deste gate; ver `npm run eval -- "<pergunta>"` para o detalhe de cada uma.
 
 ### Limites desta medição
@@ -99,3 +99,25 @@ Com só 3 documentos no acervo e nenhuma das 12 perguntas competindo de verdade 
 - Testadas só contra o regulamento do IFB (único documento do acervo com artigos); a comparação `docId` não teve chance de mostrar diferença porque não há dois documentos do mesmo assunto no acervo de exemplo.
 - 2 das 4 recusas foram escolhidas sabendo que colidiam em vocabulário com o regulamento (bolsa→rendimento, SISU→ingresso), então a taxa de recusa correta (50%) é mais pessimista que a do conjunto de regressão (`teste`, 100%), que não tinha esse cuidado adversarial — não são comparáveis diretamente.
 - Gabarito sem revisão humana: conferido só contra o parser (localização e página), não contra uma segunda leitura independente da pergunta.
+
+## Controle: Regimento Geral do IFCE (corpus novo)
+
+Data: 2026-11-28 · commit do código medido: `b539169` (sem alteração; nenhum arquivo em `src/` mudou nesta execução) · gabarito congelado no commit `cc7f25e`, antes de qualquer execução.
+
+10 perguntas em [`perguntas-controle.jsonl`](perguntas-controle.jsonl) sobre o Regimento Geral do IFCE (`data/ifce-regimento-geral.pdf`, documento até então usado só para medir cobertura do parser, nunca indexado para busca): 7 com gabarito e 3 fora do documento, com recusa esperada. Banco PostgreSQL isolado e novo (`docrag_eval_ifce`), separado do banco de desenvolvimento, com os 4 PDFs do acervo ingeridos (`npm run migrate && npm run ingest -- --force`, com `data/sources.json` tendo `ingest: true` temporariamente para o IFCE). Reprodução: `npm run eval:controle` (script novo, `scripts/eval-controle.ts`, que só lê `src/lib/search` e `src/lib/answer`; não altera o algoritmo).
+
+| Métrica | Busca geral | Busca por `docId` |
+|---|---|---|
+| citou o artigo certo | 71.4% (5/7) | 71.4% (5/7) |
+| citou a subunidade certa | 57.1% (4/7) | 71.4% (5/7) |
+| respondeu quando havia resposta | 85.7% (6/7) | 85.7% (6/7) |
+| recusa correta | 66.7% (2/3) | 66.7% (2/3) |
+| citou fonte fora do documento esperado | 2/10 | 0/10 |
+
+Ao contrário do holdout anterior (3 documentos sem concorrência de assunto), este acervo tem dois regulamentos de instituição federal de ensino competindo (IFB e IFCE). Sem `docId`, 2 das 10 perguntas trazem citação do documento errado (`ifb-odp-graduacao`, nas perguntas c05 e c10); com `docId` restringindo a busca ao IFCE, 0/10 — a busca geral já não garantia isolamento aqui, e o filtro por documento corrige isso, confirmando a lacuna que o holdout anterior não cobria. `docId` também mudou o acerto de subunidade (4/7 → 5/7, pergunta c02: Art. 4, II), porque sem o filtro um trecho concorrente do IFB entrou nos 5 primeiros candidatos. O comportamento da busca restrita por `docId` em si (repasse do campo, recusa sem citações fora de escopo) é o mesmo medido em `tests/isolamento.test.ts` desde `ea65765`; esta execução mede o efeito em corpus novo, não o código de isolamento.
+
+**Onde errou (ambas as buscas):**
+- Artigo certo: c02 (Art. 4 — recusou na busca geral) e c07 (Art. 10 — citou Art. 3/41/44) não acertaram.
+- Recusa: c10 ("Qual é a mensalidade cobrada dos alunos matriculados nos cursos do IFCE?") foi respondida citando Art. 111/113, em vez de recusada.
+
+**Limites:** 10 perguntas (margem de erro grande, ~10 pontos por acerto); gabarito conferido só pelo autor contra o PDF, sem segunda leitura independente; banco de avaliação isolado foi descartado após a medição.
