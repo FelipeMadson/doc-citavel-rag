@@ -16,3 +16,6 @@ data/*.pdf
 # Avaliação local (PDF e perguntas ficam fora do repositório)
 eval-local*.json
 *.local.json
+
+# PDFs e perguntas de teste manual
+_testes-pdf/

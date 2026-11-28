@@ -79,13 +79,14 @@ describe("evidência lexical em consultas curtas", () => {
   } as Candidate);
 
   it("aceita cosseno baixo quando o título da seção casa com a pergunta", () => {
-    expect(selectEvidence([base({ sectionHit: true })], 0.35)).toHaveLength(1);
+    expect(selectEvidence([base({ sectionHit: true, allTerms: true })], 0.35)).toHaveLength(1);
     expect(selectEvidence([base({ allTerms: true })], 0.35)).toHaveLength(1);
   });
 
   it("recusa cosseno baixo sem evidência lexical forte ou abaixo do piso", () => {
     expect(selectEvidence([base({})], 0.35)).toHaveLength(0);
-    expect(selectEvidence([base({ sectionHit: true, cosine: 0.05 })], 0.35)).toHaveLength(0);
+    expect(selectEvidence([base({ sectionHit: true, allTerms: true, cosine: 0.05 })], 0.35)).toHaveLength(0);
+    expect(selectEvidence([base({ sectionHit: true })], 0.35)).toHaveLength(0);
   });
 
   it("ignora sumário e título solto", () => {

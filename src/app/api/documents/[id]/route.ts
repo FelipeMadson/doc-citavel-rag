@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { deleteOwnDocument } from "@/lib/documents";
-import { apiError, enforceRateLimit, internalError } from "@/lib/http";
+import { apiError, enforceRateLimit, enforceSameOrigin, internalError } from "@/lib/http";
 import { sessionHashFrom } from "@/lib/session";
 import { docIdSchema } from "@/lib/validation";
 
@@ -8,6 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const foreign = enforceSameOrigin(request);
+  if (foreign) return foreign;
   const limited = enforceRateLimit(request);
   if (limited) return limited;
 

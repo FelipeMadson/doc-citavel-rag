@@ -8,7 +8,7 @@
  *   $3 = quantos candidatos a lista devolve
  *   $4 = coleção ('exemplos' | 'minha'), $5 = hash da sessão (só vale para 'minha')
  *   $6 = tsquery só com termos alfabéticos (vazia se não houver), usada para marcar section_hit
- *   $7 = tsquery em AND com todos os termos da pergunta, usada para marcar all_terms
+ *   $7 = tsquery em AND com todos os termos da pergunta; all_terms marca o trecho cujo texto ou seção cobre todos
  * Parâmetros da busca vetorial: $1 = embedding, $2 = limite, $3 = coleção, $4 = hash da sessão.
  * Documentos privados vencidos nunca entram, mesmo antes da limpeza.
  *
@@ -26,7 +26,7 @@ SELECT c.id,
        c.content,
        ts_rank_cd(c.tsv, q.query)       AS text_rank,
        ($6 <> '' AND to_tsvector('portuguese', coalesce(c.section, '')) @@ to_tsquery('portuguese', $6)) AS section_hit,
-       c.tsv @@ to_tsquery('portuguese', $7) AS all_terms,
+       ($7 <> '' AND (c.tsv || to_tsvector('portuguese', coalesce(c.section, ''))) @@ to_tsquery('portuguese', $7)) AS all_terms,
        1 - (c.embedding <=> $2::vector) AS cosine
   FROM chunks c
   JOIN documents d ON d.id = c.doc_id,

@@ -19,12 +19,15 @@ export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = { maxChars: 900, minChars: 12
 
 const PAGE_NUMBER_LINE = /^(?:p[áa]g(?:ina)?\.?\s*)?\d{1,3}(?:\s*(?:de|\/)\s*\d{1,3})?$/i;
 const NUMBERED_HEADING = /^\d+(?:\.\d+)*\.?\s+\p{L}[^.;,]{2,90}$/u;
+// Parágrafo numerado ("48. Um importante ponto...") não é título: número alto ou frase que começa por artigo.
+const NUMBERED_PARAGRAPH = /^(?:\d{3,}\.?|(?:[2-9]\d|1[1-9])\.)\s|^\d+\.\s+(?:um|uma|o|a|os|as|na|no|nos|nas|em|de|do|da|para|por|se|que|como)\s/iu;
 const LEGAL_HEADING = /^(?:CAP[ÍI]TULO|SE[ÇC][ÃA]O|T[ÍI]TULO|SUBSE[ÇC][ÃA]O)\s+[IVXLC\d]+.*$/u;
 const UPPERCASE_HEADING = /^[\p{Lu}\d][\p{Lu}\d ,\-–:()/]{4,80}$/u;
 
 export function isHeading(line: string): boolean {
   const l = line.trim();
   if (l.length < 4 || l.length > 100) return false;
+  if (NUMBERED_PARAGRAPH.test(l)) return LEGAL_HEADING.test(l) || UPPERCASE_HEADING.test(l);
   return NUMBERED_HEADING.test(l) || LEGAL_HEADING.test(l) || UPPERCASE_HEADING.test(l);
 }
 

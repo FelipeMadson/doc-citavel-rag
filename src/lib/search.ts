@@ -18,6 +18,8 @@ export interface Candidate {
   sectionHit?: boolean;
   /** O trecho contém todos os termos discriminativos da pergunta (útil em consultas curtas). */
   allTerms?: boolean;
+  /** Termos da pergunta que não existem em nenhum trecho da coleção pesquisada (ex.: "futebol" num manual). */
+  missingTerms?: string[];
 }
 
 interface Row {
@@ -34,7 +36,7 @@ interface Row {
 }
 
 const STOPWORDS = new Set(
-  "a o as os um uma uns umas de do da dos das em no na nos nas por para com sem sob sobre e ou que qual quais quem como quando onde ser é são foi ao aos à às se seu sua seus suas meu minha mais menos muito já não sim há tem têm ter pode podem deve devem".split(
+  "a o as os um uma uns umas de do da dos das em no na nos nas por para com sem sob sobre e ou que qual quais quem como quando onde ser é são foi ao aos à às se seu sua seus suas meu minha mais menos muito já não sim há tem têm ter pode podem deve devem funciona funcionam fazer feito feita feitas feitos utilizado utilizada utilizadas utilizados existe existem significa entre pelo pela pelos pelas até desde durante após contra mediante quanto quantos quantas".split(
     " ",
   ),
 );
@@ -66,6 +68,8 @@ export function termVariants(term: string): string[] {
     [/(.+)s$/, ["$1"]],
   ];
   const out = new Set([term]);
+  // Palavras que terminam em -us/-is (campus, vírus, lápis) não são plurais regulares.
+  if (/(?:us|is)$/.test(term)) return [term];
   const hit = swaps.find(([re]) => re.test(term));
   if (hit) for (const r of hit[1]) out.add(term.replace(hit[0], r));
   else out.add(`${term}s`);
@@ -89,24 +93,28 @@ const COMMON_TERM_RATIO = 0.1;
  * acadêmico" num manual de trabalhos acadêmicos), para o ranking textual seguir os termos raros.
  * Mantém a consulta original se sobrar menos de um termo. Funciona para qualquer PDF enviado.
  */
-export async function discriminativeTerms(
+export async function analyzeTerms(
   terms: string[],
   collection: "exemplos" | "minha",
   sessionHash: string | null,
-): Promise<string[]> {
-  if (terms.length < 2) return terms;
-  const { rows } = await getPool().query<{ term: string; df: number; n: number }>(
+): Promise<{ terms: string[]; missing: string[] }> {
+  if (terms.length === 0) return { terms, missing: [] };
+  const { rows } = await getPool().query<{ term: string; df: number; n: number; nodes: number }>(
     `SELECT t.term,
             count(*) FILTER (WHERE c.tsv @@ to_tsquery('portuguese', t.expr))::int AS df,
-            count(*)::int AS n
+            count(*)::int AS n,
+            max(numnode(to_tsquery('portuguese', t.expr)))::int AS nodes
        FROM unnest($1::text[], $4::text[]) AS t(term, expr), chunks c
-      WHERE c.collection = $2 AND ($2 = 'exemplos' OR c.session_hash = $3)
-      GROUP BY t.term`,
+       JOIN documents d ON d.id = c.doc_id
+      WHERE c.collection = $2 AND ($2 = 'exemplos' OR (c.session_hash = $3 AND d.expires_at > now()))
+      GROUP BY t.term, t.expr`,
     [terms, collection, sessionHash, terms.map(termExpression)],
   );
-  const common = new Set(rows.filter((r) => r.n > 0 && r.df / r.n > COMMON_TERM_RATIO).map((r) => r.term));
+  // Sem nenhum trecho na coleção (ex.: sessão sem documento) não há como dizer que um termo falta.
+  const missing = rows.length > 0 ? terms.filter((t) => rows.some((r) => r.term === t && r.df === 0 && r.nodes > 0)) : [];
+  const common = new Set(terms.length < 2 ? [] : rows.filter((r) => r.n > 0 && r.df / r.n > COMMON_TERM_RATIO).map((r) => r.term));
   const kept = terms.filter((t) => !common.has(t));
-  return kept.length > 0 ? kept : terms;
+  return { terms: kept.length > 0 ? kept : terms, missing };
 }
 
 export interface SearchOptions {
@@ -124,7 +132,7 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
   if (collection === "minha" && !sessionHash) return [];
   const pool = getPool();
   const vector = toVectorLiteral(await embedOne(question));
-  const terms = await discriminativeTerms(queryTerms(question), collection, sessionHash);
+  const { terms, missing } = await analyzeTerms(queryTerms(question), collection, sessionHash);
   const tsQuery = terms.map(termExpression).join(" | ");
   const allTermsQuery = terms.map((t) => `(${termExpression(t)})`).join(" & ");
   // Números (anos, artigos) em títulos de seção não bastam como evidência lexical.
@@ -172,6 +180,7 @@ export async function hybridSearch(question: string, options: SearchOptions = {}
       ranks: { text: f.ranks[0] ?? 0, vector: f.ranks[1] ?? 0 },
       sectionHit: sectionHits.has(f.id),
       allTerms: allTerms.has(f.id),
+      missingTerms: missing,
     };
   });
 }

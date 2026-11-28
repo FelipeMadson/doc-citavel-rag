@@ -122,9 +122,9 @@ describe("clientIp", () => {
     expect(clientIp(req({ "x-forwarded-for": "1.2.3.4" }))).toBe("shared");
   });
 
-  it("com TRUST_PROXY=true usa o primeiro IP de x-forwarded-for", async () => {
+  it("com TRUST_PROXY=true lê x-forwarded-for da direita (1 proxy confiável)", async () => {
     const { clientIp } = await import("../src/lib/http");
-    expect(clientIp(req({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("1.2.3.4");
+    expect(clientIp(req({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("5.6.7.8");
     expect(clientIp(req({ "x-real-ip": "8.8.8.8" }))).toBe("8.8.8.8");
     expect(clientIp(req({ "x-forwarded-for": "lixo" }))).toBe("shared");
   });

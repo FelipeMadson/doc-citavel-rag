@@ -10,8 +10,9 @@ import {
   QuotaError,
   storePrivateDocument,
 } from "@/lib/documents";
-import { apiError, enforceRateLimit, internalError, readBodyUpTo } from "@/lib/http";
-import { countPages, extractPages, prepareDocument } from "@/lib/ingest";
+import { apiError, enforceRateLimit, enforceSameOrigin, internalError, readBodyUpTo } from "@/lib/http";
+import { ChunkLimitError, openPdf, PdfLimitError, prepareDocument, readPages, type PreparedDocument } from "@/lib/ingest";
+import type { RawPage } from "@/lib/chunking";
 import { hashToken, newSessionToken, sessionCookie, sessionHashFrom } from "@/lib/session";
 import { collectionQuerySchema } from "@/lib/validation";
 
@@ -42,10 +43,12 @@ function cleanTitle(raw: string): string {
     const code = ch.codePointAt(0) ?? 0;
     out += code < 32 || code === 127 ? " " : ch;
   }
-  return out.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
+  return out.replace(/[[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
 }
 
 export async function POST(request: Request) {
+  const foreign = enforceSameOrigin(request);
+  if (foreign) return foreign;
   const limited = enforceRateLimit(request, "upload");
   if (limited) return limited;
 
@@ -77,6 +80,7 @@ export async function POST(request: Request) {
     if (new TextDecoder("latin1").decode(bytes.subarray(0, 5)) !== "%PDF-") {
       return apiError(415, "unsupported_media_type", "O arquivo não é um PDF válido.");
     }
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
 
     // Sessão: reaproveita o cookie válido ou cria uma nova.
     let sessionHash = sessionHashFrom(request);
@@ -88,24 +92,32 @@ export async function POST(request: Request) {
 
     await deleteExpired();
 
-    let pageCount: number;
+    // O PDF é aberto uma vez só; os limites valem antes de qualquer embedding.
+    let pages: RawPage[];
     try {
-      pageCount = await countPages(bytes);
-    } catch {
+      const pdf = await openPdf(bytes);
+      try {
+        if (pdf.numPages > MAX_PAGES) {
+          return apiError(422, "unprocessable", `O PDF tem ${pdf.numPages} páginas; o limite é ${MAX_PAGES}.`);
+        }
+        pages = await readPages(pdf);
+      } finally {
+        void pdf.loadingTask.destroy().catch(() => undefined);
+      }
+    } catch (error) {
+      if (error instanceof PdfLimitError) return apiError(422, "unprocessable", error.message);
       return apiError(422, "unprocessable", "Não foi possível ler o PDF. Ele pode estar corrompido ou protegido por senha.");
     }
-    if (pageCount > MAX_PAGES) {
-      return apiError(422, "unprocessable", `O PDF tem ${pageCount} páginas; o limite é ${MAX_PAGES}.`);
-    }
-
-    const pages = await extractPages(bytes);
     if (!pages.some((p) => p.text.replace(/\s/g, "").length >= 20)) {
       return apiError(422, "unprocessable", "Não encontrei texto no PDF. Arquivos escaneados (só imagem) não são suportados.");
     }
 
-    const prepared = await prepareDocument(pages);
-    if (prepared.chunks.length === 0 || prepared.chunks.length > MAX_CHUNKS) {
-      return apiError(422, "unprocessable", `O PDF gerou ${prepared.chunks.length} trechos; o limite é ${MAX_CHUNKS}.`);
+    let prepared: PreparedDocument;
+    try {
+      prepared = await prepareDocument(pages, MAX_CHUNKS);
+    } catch (error) {
+      if (error instanceof ChunkLimitError) return apiError(422, "unprocessable", error.message);
+      throw error;
     }
 
     const id = newDocumentId();
@@ -115,7 +127,7 @@ export async function POST(request: Request) {
         id,
         title,
         fileName: cleanTitle(file.name) || "documento.pdf",
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        sha256,
         sessionHash,
         prepared,
       });

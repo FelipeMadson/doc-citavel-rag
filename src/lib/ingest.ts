@@ -1,8 +1,11 @@
-import { extractText, getDocumentProxy } from "unpdf";
+import { getDocumentProxy } from "unpdf";
+
 import type { PoolClient } from "pg";
 import { chunkDocument, embeddingText, type Chunk, type RawPage } from "./chunking";
 import { toVectorLiteral } from "./db";
 import { embed } from "./embeddings";
+
+type PDFDocumentProxy = Awaited<ReturnType<typeof getDocumentProxy>>;
 
 const BATCH = 16;
 
@@ -12,21 +15,83 @@ export interface PreparedDocument {
   vectors: number[][];
 }
 
-/** Lê o PDF e devolve o texto por página (ordem física). */
+/** Limite do PDF ou do texto extraído: vira 422 na API. */
+export class PdfLimitError extends Error {}
+
+export const MAX_TEXT_CHARS = 1_500_000;
+export const EXTRACT_TIMEOUT_MS = 15_000;
+
+/** Abre o PDF uma única vez, sem copiar o buffer (o chamador não deve reutilizá-lo depois). */
+export async function openPdf(bytes: Uint8Array): Promise<PDFDocumentProxy> {
+  return getDocumentProxy(bytes);
+}
+
+export interface ReadOptions {
+  maxChars?: number;
+  timeoutMs?: number;
+}
+
+/** Extrai o texto por página (ordem física), com teto de caracteres e de tempo. */
+export async function readPages(pdf: PDFDocumentProxy, options: ReadOptions = {}): Promise<RawPage[]> {
+  const { maxChars = MAX_TEXT_CHARS, timeoutMs = EXTRACT_TIMEOUT_MS } = options;
+  const deadline = Date.now() + timeoutMs;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      void pdf.loadingTask.destroy().catch(() => undefined);
+      reject(new PdfLimitError(`A leitura do PDF passou de ${Math.round(timeoutMs / 1000)} s.`));
+    }, timeoutMs);
+  });
+  const work = (async () => {
+    const pages: RawPage[] = [];
+    let total = 0;
+    for (let n = 1; n <= pdf.numPages; n++) {
+      if (Date.now() > deadline) throw new PdfLimitError(`A leitura do PDF passou de ${Math.round(timeoutMs / 1000)} s.`);
+      const content = await (await pdf.getPage(n)).getTextContent();
+      const text = content.items
+        .filter((item) => "str" in item && item.str != null)
+        .map((item) => ("str" in item ? item.str : "") + ("hasEOL" in item && item.hasEOL ? "\n" : ""))
+        .join("")
+        .trim();
+      total += text.length;
+      if (total > maxChars) throw new PdfLimitError(`O texto do PDF passa de ${maxChars.toLocaleString("pt-BR")} caracteres.`);
+      pages.push({ page: n, text });
+    }
+    return pages;
+  })();
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+    work.catch(() => undefined);
+  }
+}
+
+/** Atalho para scripts: abre (com cópia do buffer), lê e fecha. */
 export async function extractPages(bytes: Uint8Array): Promise<RawPage[]> {
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
-  const { text } = await extractText(pdf, { mergePages: false });
-  return text.map((t, i) => ({ page: i + 1, text: t.trim() }));
+  const pdf = await openPdf(new Uint8Array(bytes));
+  try {
+    return await readPages(pdf);
+  } finally {
+    void pdf.loadingTask.destroy().catch(() => undefined);
+  }
 }
 
-/** Número de páginas sem extrair o texto (para validar limites antes do trabalho pesado). */
-export async function countPages(bytes: Uint8Array): Promise<number> {
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
-  return pdf.numPages;
+export class ChunkLimitError extends Error {
+  constructor(readonly count: number, readonly max: number) {
+    super(`O PDF gerou ${count} trechos; o limite é ${max}.`);
+  }
 }
 
-export async function prepareDocument(pages: RawPage[]): Promise<PreparedDocument> {
+/**
+ * Divide em trechos e só então gera embeddings. Com `maxChunks`, recusa (sem calcular nenhum
+ * embedding) um documento sem trechos ou com trechos demais.
+ */
+export async function prepareDocument(pages: RawPage[], maxChunks?: number): Promise<PreparedDocument> {
   const chunks = chunkDocument(pages);
+  if (maxChunks !== undefined && (chunks.length === 0 || chunks.length > maxChunks)) {
+    throw new ChunkLimitError(chunks.length, maxChunks);
+  }
   const vectors: number[][] = [];
   for (let i = 0; i < chunks.length; i += BATCH) {
     vectors.push(...(await embed(chunks.slice(i, i + BATCH).map(embeddingText))));

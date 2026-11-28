@@ -11,6 +11,8 @@ const schema = z.object({
   MIN_COSINE: z.coerce.number().min(0).max(1).default(0.35),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   TRUST_PROXY: z.enum(["true", "false"]).default("false"),
+  // Quantos proxies confiáveis ficam na frente (X-Forwarded-For é lido da direita).
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   // Padrão: Secure apenas em produção. Use false para testar via http://localhost com curl.

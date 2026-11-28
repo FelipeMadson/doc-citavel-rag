@@ -34,7 +34,8 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 | 400 | Sem o campo `file`, arquivo vazio, multipart inválido ou `title` que não é texto |
 | 413 | Arquivo maior que 10 MB |
 | 415 | Não é multipart, ou o arquivo não começa com `%PDF-` |
-| 422 | PDF corrompido ou protegido por senha, mais de 150 páginas, sem texto extraível (escaneado) ou trechos demais |
+| 422 | PDF corrompido ou protegido por senha, mais de 150 páginas, sem texto extraível (escaneado), mais de 1,5 milhão de caracteres, leitura acima de 15 s ou mais de 2000 trechos (recusado antes de gerar embeddings) |
+| 403 | `Origin` ou `Sec-Fetch-Site` de outra origem (`forbidden`); chamadas sem esses cabeçalhos, como curl, passam |
 | 429 | Mais de 5 uploads por hora (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
 
 ## Expiração
@@ -52,3 +53,11 @@ Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei
 ## Erros
 
 O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entrada inválida, 404 para página ou documento ausente ou de outra sessão, 413 para corpo acima do limite, 415 para `Content-Type` incorreto (JSON em `/api/ask`, multipart em `/api/documents`), 422 para PDF que não pode ser indexado, 429 para limite por IP (com `Retry-After`) e 500 para falha interna.
+
+## Proxy e IP do cliente
+
+Com `TRUST_PROXY=true`, o IP do limite vem de `X-Real-IP`; sem ele, de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado.
+
+## Quando a API recusa
+
+Uma pergunta com termo de conteúdo que não existe em nenhum trecho da coleção (ex.: "futebol" num manual acadêmico) retorna `grounded: false`. Trecho aceito só por evidência lexical (cosseno de 0,1 a 0,35) precisa cobrir todos os termos da pergunta no texto ou no título da seção.

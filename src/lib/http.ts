@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "./env";
 import { RateLimiter } from "./rate-limit";
 
-export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "quota_exceeded" | "internal_error";
+export type ErrorCode = "invalid_request" | "not_found" | "rate_limited" | "payload_too_large" | "unsupported_media_type" | "unprocessable" | "forbidden" | "quota_exceeded" | "internal_error";
 
 export function apiError(status: number, code: ErrorCode, message: string, headers?: Record<string, string>) {
   return NextResponse.json({ error: { code, message } }, { status, headers });
@@ -32,9 +32,36 @@ function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
 
 export function clientIp(request: Request): string {
   if (getEnv().TRUST_PROXY !== "true") return "shared";
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || request.headers.get("x-real-ip")?.trim();
+  // X-Real-IP (definido pelo proxy) vale primeiro. Senão, X-Forwarded-For lido da direita: o
+  // cliente controla o início da lista, e só as últimas TRUSTED_PROXY_HOPS entradas vêm de proxies seus.
+  const real = request.headers.get("x-real-ip")?.trim();
+  if (real && isIP(real)) return real;
+  const parts = (request.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
+  const ip = parts[parts.length - getEnv().TRUSTED_PROXY_HOPS];
   return ip && isIP(ip) ? ip : "shared";
+}
+
+/**
+ * Bloqueia POST/DELETE vindos de outra origem (CSRF). Chamadas sem Origin nem Sec-Fetch-Site
+ * (curl, scripts) passam: o cookie de sessão é SameSite=Lax e não vai em requisições cross-site.
+ */
+export function enforceSameOrigin(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") {
+    return apiError(403, "forbidden", "Requisição de outra origem não é permitida.");
+  }
+  const origin = request.headers.get("origin");
+  if (origin) {
+    const host = request.headers.get("host") ?? new URL(request.url).host;
+    let originHost: string | null = null;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      /* Origin inválida: recusa abaixo */
+    }
+    if (originHost !== host) return apiError(403, "forbidden", "Requisição de outra origem não é permitida.");
+  }
+  return null;
 }
 
 /** Devolve uma resposta 429 quando o IP estourou o limite; senão, null. */

@@ -35,9 +35,10 @@ const SNIPPET_CHARS = 320;
 /** Acima deste cosseno, um trecho vale como evidência mesmo sem casar nenhum termo no full-text. */
 export const STRONG_COSINE = 0.6;
 
-/** Piso de cosseno para aceitar um trecho só por evidência lexical, para não citar texto sem relação. */
 /** Trechos com menos caracteres úteis que isso são só um título e não servem de evidência. */
 export const MIN_EVIDENCE_CHARS = 10;
+
+/** Piso de cosseno para aceitar um trecho só por evidência lexical, para não citar texto sem relação. */
 export const LEXICAL_MIN_COSINE = 0.1;
 
 /**
@@ -46,16 +47,18 @@ export const LEXICAL_MIN_COSINE = 0.1;
  * responder com um trecho vagamente parecido quando o assunto não está nos documentos.
  */
 export function selectEvidence(candidates: Candidate[], minCosine: number): Candidate[] {
+  // Termo de conteúdo que não existe em toda a coleção (ex.: "futebol" num manual): o assunto não está lá.
+  if (candidates.some((c) => (c.missingTerms?.length ?? 0) > 0)) return [];
+  const strong = (c: Candidate) => c.sectionHit === true && c.allTerms === true;
   return candidates
     .filter((c) => !isTableOfContents(c.content))
     .filter(
       (c) =>
         (c.cosine >= minCosine && (c.ranks.text > 0 || c.cosine >= STRONG_COSINE)) ||
-        // Evidência lexical forte: o título da seção traz um termo raro da pergunta (ex.: "2.1.2 Margens")
-        // ou o trecho contém todos os termos de uma consulta curta.
-        ((c.sectionHit === true || c.allTerms === true) && c.ranks.text > 0 && c.cosine >= LEXICAL_MIN_COSINE),
+        // Evidência lexical: o texto e a seção cobrem todos os termos da pergunta. Cobertura parcial não basta.
+        (c.allTerms === true && c.ranks.text > 0 && c.cosine >= LEXICAL_MIN_COSINE),
     )
-    .sort((a, b) => Number(b.sectionHit === true) - Number(a.sectionHit === true) || b.rrf - a.rrf)
+    .sort((a, b) => Number(strong(b)) - Number(strong(a)) || b.rrf - a.rrf)
     .slice(0, MAX_CITATIONS);
 }
 
@@ -63,8 +66,9 @@ export function selectEvidence(candidates: Candidate[], minCosine: number): Cand
 export function isTableOfContents(content: string): boolean {
   // Trecho de só um título solto (ex.: "SUMÁRIO") também não tem o que citar.
   if (content.replace(/\s/g, "").length < MIN_EVIDENCE_CHARS) return true;
-  const leaders = content.match(/[.·…]{5,}/g) ?? [];
-  return leaders.length >= 4;
+  // Linhas de sumário: pontilhado seguido do número da página (o trecho pode estar numa linha só).
+  const entries = content.match(/[.·…]{4,}\s*\d+(?=\s|$)/g) ?? [];
+  return entries.length >= 2;
 }
 
 /** Escolhe as frases do trecho com mais termos da pergunta, mantendo a ordem original. */
@@ -118,14 +122,19 @@ const SYSTEM_PROMPT =
   "Se os trechos não bastarem, responda exatamente: " +
   NOT_FOUND_MESSAGE;
 
+/** Impede que texto do PDF ou da pergunta feche as tags <trechos>/<pergunta> e injete instruções. */
+export function escapeTags(text: string): string {
+  return text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function userPrompt(question: string, passages: Passage[]): string {
-  const context = passages.map((p) => `[${p.docTitle}, p. ${p.page}]\n${p.text}`).join("\n\n");
-  return `<trechos>\n${context}\n</trechos>\n\n<pergunta>\n${question}\n</pergunta>`;
+  const context = passages.map((p) => `[${escapeTags(p.docTitle)}, p. ${p.page}]\n${escapeTags(p.text)}`).join("\n\n");
+  return `<trechos>\n${context}\n</trechos>\n\n<pergunta>\n${escapeTags(question)}\n</pergunta>`;
 }
 
 /** Toda citação [Título, p. N] da resposta precisa existir em `citations`; exige ao menos uma. */
 export function citationsAreValid(answer: string, citations: Citation[]): boolean {
-  const allowed = new Set(citations.map((c) => `${c.docTitle}\u0000${c.page}`));
+  const allowed = new Set(citations.flatMap((c) => [`${c.docTitle}\u0000${c.page}`, `${escapeTags(c.docTitle)}\u0000${c.page}`]));
   const found = [...answer.matchAll(/\[([^[\]]*?p\.\s*\d+[^[\]]*)\]/g)];
   if (found.length === 0) return false;
   return found.every((m) => {
