@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import * as m from "motion/react-m";
 import type { Citation } from "@/lib/answer";
 import { normalize, splitHighlight } from "@/lib/highlight";
 import type { Artigo, NormaNode } from "@/lib/normas/parser";
@@ -38,16 +37,32 @@ async function readArticle(citation: Citation, signal: AbortSignal): Promise<Rea
   return { article, page };
 }
 
-function NodeText({ text, snippet }: { text: string; snippet: string }) {
-  const match = snippet && splitHighlight(text, snippet);
-  return match ? <>{match.before}<mark className="ink">{match.match}</mark>{match.after}</> : normalize(text);
+function NodeText({ text, citation, unit = false }: { text: string; citation: Citation; unit?: boolean }) {
+  const { snippet, destaque } = citation;
+  const normalized = normalize(text);
+  const excerpt = normalize(snippet.replace(/…$/, ""));
+  const match = unit
+    ? excerpt && normalized.toLowerCase().startsWith(excerpt.toLowerCase())
+      ? { before: "", match: normalized.slice(0, excerpt.length), after: normalized.slice(excerpt.length) }
+      : null
+    : splitHighlight(normalized, snippet);
+  if (!match) return normalized;
+
+  if (destaque && match.match.toLowerCase() === excerpt.toLowerCase()) {
+    const { inicio, fim } = destaque;
+    if (Number.isInteger(inicio) && Number.isInteger(fim) && inicio >= 0 && fim > inicio && fim <= match.match.length) {
+      return <>{match.before}{match.match.slice(0, inicio)}<mark className="ink">{match.match.slice(inicio, fim)}</mark>{match.match.slice(fim)}{match.after}</>;
+    }
+  }
+  if (unit) return <mark className="ink">{normalized}</mark>;
+  return <>{match.before}<mark className="ink">{match.match}</mark>{match.after}</>;
 }
 
-function Unit({ node, snippet, index = 0 }: { node: NormaNode; snippet: string; index?: number }) {
+function Unit({ node, citation, index = 0 }: { node: NormaNode; citation: Citation; index?: number }) {
   return <div className="unit" data-kind={node.kind} style={{ "--order": Math.min(index, 8) } as CSSProperties}>
     {node.text && <p><strong>{node.label}{node.kind === "inciso" ? " –" : node.kind === "alinea" ? ")" : node.kind === "artigo" || node.label === "Parágrafo único" ? "." : ""}</strong>{" "}
-      <NodeText text={node.text} snippet={snippet} /></p>}
-    {node.children.map((child, i) => <Unit key={i} node={child} snippet={snippet} index={i} />)}
+      <NodeText text={node.text} citation={citation} unit /></p>}
+    {node.children.map((child, i) => <Unit key={i} node={child} citation={citation} index={i} />)}
   </div>;
 }
 
@@ -56,7 +71,7 @@ function references(node: NormaNode): string[] {
   return [...explicit, ...node.children.flatMap(references)];
 }
 
-export function ArticleReader({ citation, sourceUrl, reduced }: { citation: Citation; sourceUrl?: string; reduced: boolean }) {
+export function ArticleReader({ citation, sourceUrl }: { citation: Citation; sourceUrl?: string }) {
   const [reading, setReading] = useState<Reading>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -78,10 +93,7 @@ export function ArticleReader({ citation, sourceUrl, reduced }: { citation: Cita
 
   return <article id="artigo-citado" tabIndex={-1} className="article-reader" aria-labelledby="reader-title">
     <header className="reader-header">
-      <m.h3 id="reader-title" className="kicker" layoutId={reduced ? undefined : "consulta-artigo"}
-        initial={reduced ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: .22 }}>
-        {path || "PÁGINA CITADA"}
-      </m.h3>
+      <h3 id="reader-title" className="kicker">{path || "PÁGINA CITADA"}</h3>
       <p>{citation.docTitle}</p>
     </header>
     {error && <div role="alert" className="reader-status">{error} <button className="secondary" onClick={() => {
@@ -90,9 +102,9 @@ export function ArticleReader({ citation, sourceUrl, reduced }: { citation: Cita
     }}>Tentar novamente</button></div>}
     {!reading && !error && <p role="status" className="reader-status">Abrindo a fonte…</p>}
     <div className="norma" data-loaded={!!reading}>
-      {article ? <Unit node={article} snippet={citation.snippet} /> : page ?
-        <div className="page-text"><NodeText text={page.text} snippet={citation.snippet} /></div> :
-        <p><mark>{citation.snippet}</mark></p>}
+      {article ? <Unit node={article} citation={citation} /> : page ?
+        <div className="page-text"><NodeText text={page.text} citation={citation} /></div> :
+        <p><NodeText text={citation.snippet} citation={citation} unit /></p>}
     </div>
     {notes.length > 0 && <aside className="margin-note"><h4>Remissões no artigo</h4><ul>{notes.map((note) => <li key={note}>{note}</li>)}</ul></aside>}
     <footer className="reader-footer">

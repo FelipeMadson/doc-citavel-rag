@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { LazyMotion, MotionConfig, useReducedMotion } from "motion/react";
-import * as m from "motion/react-m";
 import type { AskResult } from "@/lib/answer";
-import { formatExcerpt, splitAnswer } from "@/lib/highlight";
+import { splitAnswer } from "@/lib/highlight";
 
 import { ArticleReader } from "./article-reader";
 const icons = {
@@ -52,9 +50,9 @@ function httpUrl(value?: string | null) {
   }
 }
 
-const loadMotion = () => import("@/components/motion-features").then(({ default: features }) => features);
+const initialQuestion = "Quantos dias letivos tem um semestre?";
 const examples = [
-  "Quantos dias letivos tem um semestre?",
+  initialQuestion,
   "Em quantos dias úteis tenho que escolher uma das duas vagas quando o campus descobre a duplicidade?",
   "Quem pode pedir a reabertura de matrícula se o estudante for menor de idade?",
 ];
@@ -70,8 +68,7 @@ async function readJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export default function Home() {
-  const reduced = useReducedMotion() ?? false;
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   const [collection, setCollection] = useState<Collection>("exemplos");
   const [documents, setDocuments] = useState<Document[]>();
   const [catalogError, setCatalogError] = useState(false);
@@ -110,7 +107,7 @@ export default function Home() {
   function chooseCollection(next: Collection) {
     if (next === collection || busy || mutation) return;
     clearAnswer();
-    setQuestion("");
+    setQuestion(next === "exemplos" ? initialQuestion : "");
     setDocuments(undefined);
     setCatalogError(false);
     setUploadError("");
@@ -204,10 +201,10 @@ export default function Home() {
   const extractive = result?.answer === citations.map(({ label, snippet, docTitle, page }) =>
     (label ? label + ": " : "") + snippet + " [" + docTitle + ", p. " + page + "]").join("\n\n");
 
-  function citationLink(index: number) {
+  function citationLink(index: number, prominent = false) {
     const item = citations[index];
     if (!item) return null;
-    return <a href="#artigo-citado" className="citation-link" onClick={(event) => {
+    return <a href="#artigo-citado" className={prominent ? "citation-link citation-primary" : "citation-link"} onClick={(event) => {
       event.preventDefault();
       setActive(index);
       requestAnimationFrame(() => {
@@ -215,12 +212,11 @@ export default function Home() {
         reader?.focus({ preventScroll: true });
         reader?.scrollIntoView({ block: "start" });
       });
-    }}>{item.label ?? ("p. " + item.page)}</a>;
+    }}>{item.label ? (prominent && item.label === "Art. " + item.artigo ? item.label + ", caput" : item.label) : "p. " + item.page}</a>;
   }
 
   return (
-    <LazyMotion features={loadMotion} strict>
-      <MotionConfig reducedMotion="user">
+    <>
         <header className="masthead">
           <a className="skip" href="#question">Pular para a consulta</a>
           <a className="wordmark" href="/"><span aria-hidden="true">§</span> Doc Citável</a>
@@ -240,9 +236,9 @@ export default function Home() {
               <h1>O que diz<br />a <em>norma?</em></h1>
               <p className="intro">Consulte regulamentos e confira o trecho que fundamenta a resposta.</p>
               <form onSubmit={ask}>
-                <m.label layoutId={reduced || result?.grounded ? undefined : "consulta-artigo"} htmlFor="question">Sua pergunta</m.label>
+                <label htmlFor="question">Sua pergunta</label>
                 <textarea id="question" rows={2} maxLength={500} readOnly={busy} value={question}
-                  placeholder={collection === "exemplos" ? examples[0] : "O que você quer saber sobre seu PDF?"}
+                  placeholder={collection === "exemplos" ? initialQuestion : "O que você quer saber sobre seu PDF?"}
                   onChange={(event) => setQuestion(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -310,27 +306,44 @@ export default function Home() {
           <section id="resposta" className="result" aria-label="Resultado">
             {busy && <div role="status" className="loading"><p className="kicker">CONSULTA EM ANDAMENTO</p><h2>{lastQuestion.current}</h2><p>Buscando trechos no acervo selecionado…</p></div>}
             {error && <div role="alert" className="notice error"><h2>A consulta falhou</h2><p>{error}</p><button className="secondary" onClick={() => void run(lastQuestion.current)}>Tentar novamente</button></div>}
-            {result && !result.grounded && <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .18 }} className="refusal" role="status">
-              <p className="kicker">SEM FUNDAMENTO LOCALIZADO</p>
-              <h2>Nenhum trecho sustenta uma resposta.</h2>
-              <dl><div><dt>Pergunta consultada</dt><dd>{lastQuestion.current}</dd></div>
-              <div><dt>Onde buscamos</dt><dd>{documents?.map(({ id, title }) => shortTitles[id] ?? title).join(" · ") || (collection === "exemplos" ? "Acervo público" : "Meus PDFs")}</dd></div></dl>
-              <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Reformular pergunta <Icon name="back" /></button>
-            </m.div>}
+            {result && !result.grounded && <div className="refusal">
+              <div>
+                <p className="kicker" role="status">SEM FUNDAMENTO LOCALIZADO</p>
+                <h2>Nenhum trecho sustenta uma resposta.</h2>
+                <dl><div><dt>Pergunta consultada</dt><dd>{lastQuestion.current}</dd></div>
+                <div><dt>Onde buscamos</dt><dd>
+                  {documents?.map(({ id, title }) => shortTitles[id] ?? title).join(" · ") || (collection === "exemplos" ? "Acervo público" : "Meus PDFs")}
+                  {collection === "exemplos" && documents?.some(({ id }) => id === "ifb-odp-graduacao") &&
+                    <small className="coverage">105 artigos indexados no regulamento do IFB</small>}
+                </dd></div></dl>
+                <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Reformular pergunta <Icon name="back" /></button>
+              </div>
+              {collection === "exemplos" && <section className="examples refusal-examples" aria-labelledby="refusal-examples">
+                <h3 id="refusal-examples">O regulamento do IFB responde</h3>
+                {examples.map((example) => <button key={example} type="button" onClick={() => {
+                  setQuestion(example);
+                  void run(example);
+                }}>{example}<Icon name="next" /></button>)}
+              </section>}
+            </div>}
             {result?.grounded && citation && <div className="result-spread">
               <section className="finding">
-                <p className="kicker">{extractive ? "TRECHO EM DESTAQUE" : "RESPOSTA"}</p>
+                <p className="kicker">{extractive ? "FUNDAMENTO LOCALIZADO" : "RESPOSTA"}</p>
                 <h2>{lastQuestion.current}</h2>
-                {extractive ? <blockquote>{formatExcerpt(citations[0]!.snippet)} {citationLink(0)}</blockquote> :
-                  <p>{splitAnswer(result.answer).map((part, key) => typeof part === "string" ? part :
+                <div className="verdict">{citationLink(0, true)}</div>
+                {citations[0]?.path && <p className="finding-path">{citations[0].path}</p>}
+                {!extractive && <p className="generated-answer">{splitAnswer(result.answer).map((part, key) => typeof part === "string" ? part :
                     <span key={key}>{citationLink(citations.findIndex((item) => item.page === part.page &&
                       (!part.title || item.docTitle.includes(part.title) || part.title.includes(item.docTitle)))) ?? ("[p. " + part.page + "]")}</span>)}</p>}
-                {citations.length > 1 && <ul className="other-citations" aria-label="Outros trechos encontrados">
-                  {citations.slice(1).map((item, index) => <li key={index} data-active={index + 1 === active}>{citationLink(index + 1)}<small>{shortTitles[item.docId] ?? item.docTitle} · p. {item.page}</small></li>)}
-                </ul>}
                 <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Nova consulta <Icon name="back" /></button>
+                {citations.length > 1 && <section className="related-sources" aria-labelledby="related-title">
+                  <h3 id="related-title">Também consultados</h3>
+                  <ul className="other-citations">
+                    {citations.slice(1).map((item, index) => <li key={index} data-active={index + 1 === active}>{citationLink(index + 1)}<small> · p. {item.page}</small></li>)}
+                  </ul>
+                </section>}
               </section>
-              <ArticleReader key={active} citation={citation} sourceUrl={httpUrl(documents?.find(({ id }) => id === citation.docId)?.sourceUrl)} reduced={reduced} />
+              <ArticleReader key={active} citation={citation} sourceUrl={httpUrl(documents?.find(({ id }) => id === citation.docId)?.sourceUrl)} />
             </div>}
           </section>
           <section id="fontes" className="sources" aria-labelledby={"sources-title-" + collection}>
@@ -362,7 +375,6 @@ export default function Home() {
 
           </section>
         </main>
-      </MotionConfig>
-    </LazyMotion>
+    </>
   );
 }
