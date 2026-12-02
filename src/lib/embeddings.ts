@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import { getEnv } from "./env";
 
@@ -14,7 +15,9 @@ function loadExtractor(): Promise<Extractor> {
   if (!globalForModel.__docragExtractor) {
     globalForModel.__docragExtractor = (async () => {
       const { pipeline, env } = await import("@huggingface/transformers");
-      env.cacheDir = path.join(process.cwd(), ".cache", "models");
+      env.cacheDir = process.env.VERCEL
+        ? path.join(os.tmpdir(), "docrag-models")
+        : path.join(process.cwd(), ".cache", "models");
       const extractor = await pipeline("feature-extraction", getEnv().EMBEDDING_MODEL, { dtype: "q8" });
       return extractor as unknown as Extractor;
     })();

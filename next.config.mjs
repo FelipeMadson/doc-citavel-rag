@@ -2,6 +2,15 @@
 /* global process */
 const nextConfig = {
   serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node", "pg", "unpdf"],
+  outputFileTracingExcludes: {
+    "*": [
+      "./node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+      "./node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "./node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+      "./.cache/**",
+      "./data/*.pdf",
+    ],
+  },
   poweredByHeader: false,
   async headers() {
     const dev = process.env.NODE_ENV !== "production";

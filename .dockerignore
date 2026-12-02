@@ -1,0 +1,12 @@
+.git
+.next
+.cache
+.env
+.env.*
+!.env.example
+node_modules
+data/*.pdf
+docs/*.gif
+docs/*.png
+eval-local*.json
+*.local.json
