@@ -1,5 +1,7 @@
 # Doc Citável RAG
 
+Demo ao vivo: https://doc-citavel-rag.vercel.app/
+
 ![Consulta ao regulamento do IFB, leitura do artigo e recusa por falta de fundamento](docs/demo.gif)
 
 **Seleciono o PDF do regulamento** da minha escola, empresa ou órgão e faço a pergunta em linguagem natural. A resposta abre o artigo grifado na página certa, e eu confiro a fonte antes de confiar nela: quando não há evidência no documento, a aplicação recusa em vez de inventar.
