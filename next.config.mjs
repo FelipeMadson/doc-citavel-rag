@@ -1,12 +1,26 @@
 /** @type {import('next').NextConfig} */
 /* global process */
+const onnxTraceIncludes = [
+  "./node_modules/onnxruntime-node/package.json",
+  "./node_modules/onnxruntime-node/dist/**",
+  "./node_modules/onnxruntime-node/lib/**",
+  "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+  "./node_modules/@huggingface/tokenizers/package.json",
+  "./node_modules/@huggingface/tokenizers/dist/**",
+];
+
 const nextConfig = {
   serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node", "pg", "unpdf"],
+  outputFileTracingIncludes: {
+    "/api/ask": onnxTraceIncludes,
+    "/api/documents": onnxTraceIncludes,
+  },
   outputFileTracingExcludes: {
     "*": [
       "./node_modules/onnxruntime-node/bin/napi-v6/win32/**",
       "./node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
       "./node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+      "./node_modules/onnxruntime-web/**",
       "./.cache/**",
       "./data/*.pdf",
     ],
