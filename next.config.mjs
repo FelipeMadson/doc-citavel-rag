@@ -5,8 +5,11 @@ const onnxTraceIncludes = [
   "./node_modules/onnxruntime-node/dist/**",
   "./node_modules/onnxruntime-node/lib/**",
   "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+  "./node_modules/onnxruntime-common/**",
   "./node_modules/@huggingface/tokenizers/package.json",
   "./node_modules/@huggingface/tokenizers/dist/**",
+  "./node_modules/@huggingface/jinja/package.json",
+  "./node_modules/@huggingface/jinja/dist/**",
 ];
 
 const nextConfig = {
