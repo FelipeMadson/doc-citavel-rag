@@ -210,6 +210,7 @@ export default function Home() {
   const citations = result?.citations ?? [];
   const citation = citations[active];
   const extractive = result?.mode === "extractive";
+  const AI_NOTICE = "Resposta gerada por IA; confira os trechos citados.";
 
   function citationLink(index: number, prominent = false, showPage = false) {
     const item = citations[index];
@@ -366,6 +367,7 @@ export default function Home() {
                 {!extractive && <p className="generated-answer">{splitAnswer(result.answer).map((part, key) => typeof part === "string" ? part :
                     <span key={key}>{citationLink(citations.findIndex((item) => item.page === part.page &&
                       (!part.title || item.docTitle.includes(part.title) || part.title.includes(item.docTitle)))) ?? ("[p. " + part.page + "]")}</span>)}</p>}
+                {result.mode === "llm" && <p className="ai-notice">{AI_NOTICE}</p>}
                 <button className="secondary" onClick={() => document.getElementById("question")?.focus()}>Nova consulta <Icon name="back" /></button>
                 {citations.length > 1 && <section className="related-sources" aria-labelledby="related-title">
                   <h3 id="related-title">Também consultados</h3>

@@ -83,6 +83,7 @@ textarea::placeholder { color: var(--muted); }
 .result .kicker { color: var(--blue); margin-bottom: .58rem; }
 .result-spread { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.55fr); gap: clamp(1rem, 4.5vw, 4rem); align-items: start; }
 .finding { min-width: 0; }
+.finding .ai-notice { margin-block: 0 1rem; font-size: .9rem; color: var(--muted); }
 .finding .generated-answer { font: 400 1.26rem/1.47 var(--serif); margin-block: 1rem; white-space: pre-line; overflow-wrap: anywhere; }
 .citation-link { font: 650 .73rem/1.5 var(--mono); }
 .verdict { margin-block: .95rem .3rem; }
