@@ -31,11 +31,19 @@ function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
 }
 
 export function clientIp(request: Request): string {
-  if (getEnv().TRUST_PROXY !== "true") return "shared";
+  const { TRUST_PROXY, TRUSTED_PROXY_HOPS } = getEnv();
+  if (TRUST_PROXY === "false") return "shared";
+  if (TRUST_PROXY === "vercel") {
+    // x-vercel-forwarded-for é definido pela própria Vercel (igual ao X-Forwarded-For dela, que não repassa IPs externos).
+    // Só vale quando o app roda atrás da Vercel; fora dela o cliente forja o cabeçalho. Em caso de lista, usa a última entrada.
+    const parts = (request.headers.get("x-vercel-forwarded-for") ?? "").split(",").map((p) => p.trim());
+    const ip = parts[parts.length - 1];
+    return ip && isIP(ip) ? ip : "shared";
+  }
   // X-Forwarded-For lido da direita: o cliente controla o início da lista, e só as últimas
   // TRUSTED_PROXY_HOPS entradas vêm de proxies seus. X-Real-IP não é usado (o cliente pode forjá-lo).
   const parts = (request.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
-  const ip = parts[parts.length - getEnv().TRUSTED_PROXY_HOPS];
+  const ip = parts[parts.length - TRUSTED_PROXY_HOPS];
   return ip && isIP(ip) ? ip : "shared";
 }
 

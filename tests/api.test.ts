@@ -128,6 +128,33 @@ describe("clientIp", () => {
     expect(clientIp(req({ "x-real-ip": "8.8.8.8" }))).toBe("shared");
     expect(clientIp(req({ "x-forwarded-for": "lixo" }))).toBe("shared");
   });
+
+  describe("com TRUST_PROXY=vercel", () => {
+    beforeEach(() => {
+      vi.stubEnv("TRUST_PROXY", "vercel");
+    });
+
+    it("lê x-vercel-forwarded-for e ignora x-forwarded-for e x-real-ip", async () => {
+      const { clientIp } = await import("../src/lib/http");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "2001:db8::1" }))).toBe("2001:db8::1");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "203.0.113.7", "x-forwarded-for": "6.6.6.6", "x-real-ip": "8.8.8.8" }))).toBe("203.0.113.7");
+      expect(clientIp(req({ "x-forwarded-for": "6.6.6.6" }))).toBe("shared");
+    });
+
+    it("recusa valor que não é IP e usa a última entrada de uma lista", async () => {
+      const { clientIp } = await import("../src/lib/http");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "lixo" }))).toBe("shared");
+      expect(clientIp(req({}))).toBe("shared");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "6.6.6.6, 203.0.113.7" }))).toBe("203.0.113.7");
+    });
+  });
+
+  it("rejeita TRUST_PROXY desconhecido", async () => {
+    vi.stubEnv("TRUST_PROXY", "talvez");
+    const { clientIp } = await import("../src/lib/http");
+    expect(() => clientIp(req({}))).toThrow(/TRUST_PROXY/);
+  });
 });
 
 describe("provedores LLM", () => {

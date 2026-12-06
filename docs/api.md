@@ -65,7 +65,7 @@ O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entra
 
 ## Proxy e IP do cliente
 
-Com `TRUST_PROXY=true`, o IP do limite vem de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado.
+Com `TRUST_PROXY=true`, o IP do limite vem de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado. Com `TRUST_PROXY=vercel`, o IP vem de `x-vercel-forwarded-for`, definido pela própria Vercel (use só quando o app roda atrás dela).
 
 ## Quando a API recusa
 
