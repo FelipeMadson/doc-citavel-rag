@@ -211,6 +211,11 @@ export default function Home() {
   const citation = citations[active];
   const extractive = result?.mode === "extractive";
   const AI_NOTICE = "Resposta gerada por IA; confira os trechos citados.";
+  // Um único anúncio por consulta, em região estável e invisível (aria-live), em vez de vários role="status" que montam e desmontam.
+  const announcement = busy ? "Consulta em andamento."
+    : !result ? ""
+      : !result.grounded ? "Nenhum trecho sustenta uma resposta."
+        : `Resposta encontrada com ${citations.length} ${citations.length === 1 ? "fonte" : "fontes"}.${result.mode === "llm" ? " " + AI_NOTICE : ""}`;
 
   function citationLink(index: number, prominent = false, showPage = false) {
     const item = citations[index];
@@ -325,11 +330,12 @@ export default function Home() {
             </section>}
           </div>
           <section id="resposta" className="result" aria-label="Resultado" tabIndex={-1}>
-            {busy && <div role="status" className="loading"><p className="kicker">CONSULTA EM ANDAMENTO</p><h2>{lastQuestion.current}</h2><p>{selectedDocument ? `Buscando em ${shortTitles[selectedDocument.id] ?? selectedDocument.title}…` : "Buscando trechos na coleção selecionada…"}</p></div>}
+            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+            {busy && <div className="loading"><p className="kicker">CONSULTA EM ANDAMENTO</p><h2>{lastQuestion.current}</h2><p>{selectedDocument ? `Buscando em ${shortTitles[selectedDocument.id] ?? selectedDocument.title}…` : "Buscando trechos na coleção selecionada…"}</p></div>}
             {error && <div role="alert" className="notice error"><h2>A consulta falhou</h2><p>{error}</p><button className="secondary" onClick={() => void run(lastQuestion.current)}>Tentar novamente</button></div>}
             {result && !result.grounded && <div className="refusal" data-examples={showExamples && !selectedDocument}>
               <div>
-                <p className="kicker" role="status">SEM FUNDAMENTO LOCALIZADO</p>
+                <p className="kicker">SEM FUNDAMENTO LOCALIZADO</p>
                 <h2>Nenhum trecho sustenta uma resposta.</h2>
                 <dl><div><dt>Pergunta consultada</dt><dd>{lastQuestion.current}</dd></div>
                 <div><dt>Onde buscamos</dt><dd>
