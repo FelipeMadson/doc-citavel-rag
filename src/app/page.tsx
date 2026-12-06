@@ -209,8 +209,7 @@ export default function Home() {
 
   const citations = result?.citations ?? [];
   const citation = citations[active];
-  const extractive = result?.answer === citations.map(({ label, snippet, docTitle, page }) =>
-    (label ? label + ": " : "") + snippet + " [" + docTitle + ", p. " + page + "]").join("\n\n");
+  const extractive = result?.mode === "extractive";
 
   function citationLink(index: number, prominent = false, showPage = false) {
     const item = citations[index];

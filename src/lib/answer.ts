@@ -22,7 +22,11 @@ export interface AskResult {
   answer: string;
   citations: Citation[];
   grounded: boolean;
+  /** Quem redigiu: "llm" só quando a resposta veio do provedor de IA; recusas e fallbacks são "extractive". */
+  mode: AnswerMode;
 }
+
+export type AnswerMode = "extractive" | "llm";
 
 export interface Passage {
   docTitle: string;
@@ -253,26 +257,29 @@ export async function composeAnswer(
   minCosine: number = getEnv().MIN_COSINE,
 ): Promise<AskResult> {
   const evidence = selectEvidence(candidates, minCosine);
-  if (evidence.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+  if (evidence.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false, mode: "extractive" };
 
   const citations = buildCitations(evidence, question);
   // Citação por artigo que não passou na conferência foi descartada; sem nenhuma que sobre, é recusa.
-  if (citations.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+  if (citations.length === 0) return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false, mode: "extractive" };
   const passages: Passage[] = citations.map((c) => ({ docTitle: c.docTitle, page: c.page, text: c.snippet, label: c.label }));
 
   let answer: string;
+  let mode: AnswerMode = provider === extractiveProvider ? "extractive" : "llm";
   try {
     answer = await provider.generate(question, passages);
   } catch (error) {
     console.warn(`Provedor ${provider.name} falhou, usando modo extrativo:`, (error as Error).message);
     answer = await extractiveProvider.generate(question, passages);
+    mode = "extractive";
   }
   if (answer.includes(NOT_FOUND_MESSAGE)) {
-    return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false };
+    return { answer: NOT_FOUND_MESSAGE, citations: [], grounded: false, mode: "extractive" };
   }
   if (provider !== extractiveProvider && !citationsAreValid(answer, citations)) {
     console.warn(`Provedor ${provider.name} citou fonte fora das evidências, usando modo extrativo.`);
     answer = await extractiveProvider.generate(question, passages);
+    mode = "extractive";
   }
-  return { answer, citations, grounded: true };
+  return { answer, citations, grounded: true, mode };
 }

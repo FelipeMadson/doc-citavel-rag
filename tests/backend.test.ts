@@ -53,6 +53,7 @@ describe("resposta extrativa", () => {
   it("cita o trecho e a página recuperados", async () => {
     const result = await composeAnswer("Quando é a revisão?", [candidate], extractiveProvider, 0.35);
     expect(result.grounded).toBe(true);
+    expect(result.mode).toBe("extractive");
     expect(result.citations[0]).toMatchObject({ docId: "guia", page: 2, snippet: "A revisão é anual." });
   });
 
@@ -60,7 +61,7 @@ describe("resposta extrativa", () => {
     const result = await composeAnswer(
       "Qual é o prazo?", [{ ...candidate, ranks: { text: 0, vector: 1 } }], extractiveProvider, 0.35,
     );
-    expect(result).toEqual({ answer: NOT_FOUND_MESSAGE, grounded: false, citations: [] });
+    expect(result).toEqual({ answer: NOT_FOUND_MESSAGE, grounded: false, citations: [], mode: "extractive" });
   });
 });
 

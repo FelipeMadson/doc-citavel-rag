@@ -4,7 +4,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 
 | Método e rota | Resposta de sucesso |
 | --- | --- |
-| `POST /api/ask` | `{ answer, citations, grounded }` |
+| `POST /api/ask` | `{ answer, citations, grounded, mode }` (`mode`: `"extractive"` ou `"llm"`) |
 | `POST /api/documents` | `201 { id, title, pageCount, chunkCount }` |
 | `GET /api/documents?collection=exemplos\|minha` | `{ documents: [{ id, title, sourceUrl, pageCount, chunkCount, expiresAt }] }` |
 | `DELETE /api/documents/{id}` | `204` sem corpo |
@@ -53,7 +53,7 @@ Cada citação inclui `docId`, `docTitle`, `page`, `snippet` e `score`. O score 
 
 Nas citações por artigo (além de `artigo`, `label` e `path`), o campo opcional `destaque: { inicio, fim }` marca, em caracteres do próprio `snippet` (`fim` exclusivo, comprimento em unidades UTF-16 como `String.slice`), a oração que mais sustenta a resposta. A heurística é determinística: divide o `snippet` em orações (vírgula, ponto e vírgula, dois-pontos e ponto), conta os termos distintos da pergunta que aparecem como palavra inteira em cada uma e escolhe a maior contagem. O campo é omitido quando nenhum termo casa, quando há empate no topo, quando a oração é o trecho inteiro e nas citações por página. Não usa o cosseno, que é igual para todas as orações do mesmo trecho.
 
-Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei isso nos documentos","citations":[],"grounded":false}`.
+Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei isso nos documentos","citations":[],"grounded":false,"mode":"extractive"}`.
 
 ## Ler um artigo
 

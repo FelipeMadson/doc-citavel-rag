@@ -195,6 +195,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("openai");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
     expect(result.answer).toContain("[Guia, p. 4]");
+    expect(result.mode).toBe("llm");
     const sent = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(sent.messages[1].content).toMatch(/<trechos>[\s\S]*<\/trechos>[\s\S]*<pergunta>/);
     expect(sent.messages[0].content).toMatch(/ignore/i);
@@ -205,7 +206,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("anthropic");
     expect(mod.resolveProvider().name).toBe("anthropic");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
-    expect(result).toMatchObject({ grounded: true, answer: "Sim. [Guia, p. 4]" });
+    expect(result).toMatchObject({ grounded: true, answer: "Sim. [Guia, p. 4]", mode: "llm" });
   });
 
   it("rejeita citação fora das evidências e cai no modo extrativo", async () => {
@@ -213,6 +214,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("openai");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
     expect(result.answer).not.toContain("Inventado");
+    expect(result.mode).toBe("extractive");
     expect(result.answer).toContain("[Guia, p. 4]");
   });
 
