@@ -102,7 +102,7 @@ describe("cabeçalhos de proxy e origem", () => {
     vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
   });
 
-  it("lê X-Forwarded-For da direita e prefere X-Real-IP", async () => {
+  it("lê X-Forwarded-For da direita e ignora X-Real-IP", async () => {
     const { clientIp } = await import("../src/lib/http");
     const req = (h: Record<string, string>) => new Request("http://localhost/x", { headers: h });
     expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" }))).toBe("203.0.113.9");
