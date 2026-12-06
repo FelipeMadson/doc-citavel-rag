@@ -15,9 +15,9 @@ export function internalError(error: unknown) {
   return apiError(500, "internal_error", "Erro interno. Tente novamente em instantes.");
 }
 
-const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read" | "upload", RateLimiter> };
+const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read" | "upload" | "uploadGlobal", RateLimiter> };
 
-function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
+function limiter(kind: "ask" | "read" | "upload" | "uploadGlobal"): RateLimiter {
   if (!globalForLimiter.__docragLimiters) {
     const env = getEnv();
     const windowMs = env.RATE_LIMIT_WINDOW_SECONDS * 1000;
@@ -25,6 +25,7 @@ function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
       ask: new RateLimiter(env.RATE_LIMIT_MAX, windowMs),
       read: new RateLimiter(env.RATE_LIMIT_MAX * 3, windowMs),
       upload: new RateLimiter(env.UPLOAD_RATE_LIMIT_MAX, 3_600_000),
+      uploadGlobal: new RateLimiter(env.UPLOAD_GLOBAL_PER_HOUR, 3_600_000),
     };
   }
   return globalForLimiter.__docragLimiters[kind];
@@ -75,6 +76,18 @@ export function enforceRateLimit(request: Request, kind: "ask" | "read" | "uploa
   const result = limiter(kind).check(clientIp(request));
   if (result.allowed) return null;
   return apiError(429, "rate_limited", kind === "upload" ? "Limite de envios atingido. Tente novamente mais tarde." : "Muitas requisições. Aguarde um pouco.", {
+    "retry-after": String(result.retryAfterSeconds),
+  });
+}
+
+/**
+ * Teto global de uploads por janela, além do limite por IP. Chame depois das validações baratas
+ * (arquivo, cabeçalho %PDF) e antes do trabalho caro, para que requisições inválidas não gastem a cota.
+ */
+export function enforceGlobalUploadLimit() {
+  const result = limiter("uploadGlobal").check("global");
+  if (result.allowed) return null;
+  return apiError(429, "rate_limited", "Muitos envios no momento. Tente novamente mais tarde.", {
     "retry-after": String(result.retryAfterSeconds),
   });
 }

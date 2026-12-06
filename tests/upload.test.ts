@@ -1,6 +1,7 @@
 import "dotenv/config";
 import pg from "pg";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { RateLimiter } from "../src/lib/rate-limit";
 import { buildPdf } from "./helpers/pdf";
 
 // Embedding determinístico (bag-of-words por hash) para não depender do modelo nos testes de rota.
@@ -235,6 +236,22 @@ describe.skipIf(!available)("POST /api/documents", () => {
     const sixth = await docs.POST(upload(BIBLIOTECA, { ip: fixed }));
     expect(sixth.status).toBe(429);
     expect(sixth.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("aplica o teto global de uploads mesmo trocando de IP e sem cookie", async () => {
+    const { docs } = await routes();
+    // Cria os limiters (GET de leitura) e troca só o teto global, sem mexer no env em cache; o beforeEach limpa depois.
+    await docs.GET(new Request(URL_DOCS, { headers: { "x-forwarded-for": ip() } }));
+    const limiters = (globalThis as unknown as { __docragLimiters: Record<string, RateLimiter> }).__docragLimiters;
+    limiters.uploadGlobal = new RateLimiter(2, 3_600_000);
+    for (let i = 0; i < 2; i++) {
+      const res = await docs.POST(upload(buildPdf([[]]))); // IP novo e sem cookie; 422, mas conta no teto
+      expect(res.status).toBe(422);
+    }
+    const third = await docs.POST(upload(BIBLIOTECA));
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBeTruthy();
+    expect(((await third.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
   });
 });
 

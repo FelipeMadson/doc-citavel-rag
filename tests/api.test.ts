@@ -157,6 +157,28 @@ describe("clientIp", () => {
   });
 });
 
+describe("enforceGlobalUploadLimit", () => {
+  it("bloqueia o teto global de uploads independentemente do IP", async () => {
+    vi.stubEnv("UPLOAD_GLOBAL_PER_HOUR", "2");
+    const { enforceGlobalUploadLimit, enforceRateLimit } = await import("../src/lib/http");
+    expect(enforceGlobalUploadLimit()).toBeNull();
+    expect(enforceGlobalUploadLimit()).toBeNull();
+    const blocked = enforceGlobalUploadLimit();
+    expect(blocked?.status).toBe(429);
+    expect(blocked?.headers.get("retry-after")).toBeTruthy();
+    expect(((await blocked?.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
+    // O limite por IP é independente: outro IP ainda passa no balde "upload".
+    const other = new Request("http://localhost/", { headers: { "x-forwarded-for": "10.0.0.250" } });
+    expect(enforceRateLimit(other, "upload")).toBeNull();
+  });
+
+  it("usa 60 por hora como padrão", async () => {
+    const { enforceGlobalUploadLimit } = await import("../src/lib/http");
+    for (let i = 0; i < 60; i++) expect(enforceGlobalUploadLimit()).toBeNull();
+    expect(enforceGlobalUploadLimit()?.status).toBe(429);
+  });
+});
+
 describe("provedores LLM", () => {
   const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   const openai = (content: string) => ok({ choices: [{ message: { content } }] });

@@ -16,6 +16,8 @@ const schema = z.object({
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  // Teto de uploads por hora somando todos os clientes (por instância): contém quem troca de IP ou de sessão a cada envio.
+  UPLOAD_GLOBAL_PER_HOUR: z.coerce.number().int().positive().default(60),
   // Padrão: Secure apenas em produção. Use false para testar via http://localhost com curl.
   COOKIE_SECURE: z.enum(["true", "false"]).optional(),
 });

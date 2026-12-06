@@ -37,7 +37,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 | 415 | Não é multipart, ou o arquivo não começa com `%PDF-` |
 | 422 | PDF corrompido ou protegido por senha, mais de 150 páginas, sem texto extraível (escaneado), mais de 1,5 milhão de caracteres, leitura acima de 15 s ou mais de 2000 trechos (recusado antes de gerar embeddings) |
 | 403 | `Origin` ou `Sec-Fetch-Site` de outra origem (`forbidden`); chamadas sem esses cabeçalhos, como curl, passam |
-| 429 | Mais de 5 uploads por hora (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
+| 429 | Mais de 5 uploads por hora por IP ou mais de `UPLOAD_GLOBAL_PER_HOUR` (padrão 60) no total (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
 
 ## Expiração
 

@@ -12,7 +12,7 @@ import {
   QuotaError,
   storePrivateDocument,
 } from "@/lib/documents";
-import { apiError, enforceRateLimit, enforceSameOrigin, internalError, readBodyUpTo } from "@/lib/http";
+import { apiError, enforceGlobalUploadLimit, enforceRateLimit, enforceSameOrigin, internalError, readBodyUpTo } from "@/lib/http";
 import { ChunkLimitError, openPdf, PdfLimitError, prepareDocument, readPages, type PreparedDocument } from "@/lib/ingest";
 import type { RawPage } from "@/lib/chunking";
 import { hashToken, newSessionToken, sessionCookie, sessionHashFrom } from "@/lib/session";
@@ -97,6 +97,9 @@ export async function POST(request: Request) {
     if (newToken === null && (await countSessionDocuments(sessionHash)) >= MAX_DOCS_PER_SESSION) {
       return apiError(429, "quota_exceeded", "Limite de 3 documentos por sessão. Apague um para enviar outro.");
     }
+
+    const globalLimited = enforceGlobalUploadLimit();
+    if (globalLimited) return globalLimited;
 
     // O PDF é aberto uma vez só; os limites valem antes de qualquer embedding.
     let pages: RawPage[];
