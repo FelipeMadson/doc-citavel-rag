@@ -2,6 +2,7 @@
   "name": "doc-citavel-rag",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Pergunte a qualquer PDF de normas ou regulamentos com busca híbrida (PostgreSQL + pgvector), citação por página e recusa sem evidência.",
   "scripts": {
     "dev": "next dev",

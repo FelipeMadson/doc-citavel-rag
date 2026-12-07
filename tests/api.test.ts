@@ -128,6 +128,55 @@ describe("clientIp", () => {
     expect(clientIp(req({ "x-real-ip": "8.8.8.8" }))).toBe("shared");
     expect(clientIp(req({ "x-forwarded-for": "lixo" }))).toBe("shared");
   });
+
+  describe("com TRUST_PROXY=vercel", () => {
+    beforeEach(() => {
+      vi.stubEnv("TRUST_PROXY", "vercel");
+    });
+
+    it("lê x-vercel-forwarded-for e ignora x-forwarded-for e x-real-ip", async () => {
+      const { clientIp } = await import("../src/lib/http");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "2001:db8::1" }))).toBe("2001:db8::1");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "203.0.113.7", "x-forwarded-for": "6.6.6.6", "x-real-ip": "8.8.8.8" }))).toBe("203.0.113.7");
+      expect(clientIp(req({ "x-forwarded-for": "6.6.6.6" }))).toBe("shared");
+    });
+
+    it("recusa valor que não é IP e usa a última entrada de uma lista", async () => {
+      const { clientIp } = await import("../src/lib/http");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "lixo" }))).toBe("shared");
+      expect(clientIp(req({}))).toBe("shared");
+      expect(clientIp(req({ "x-vercel-forwarded-for": "6.6.6.6, 203.0.113.7" }))).toBe("203.0.113.7");
+    });
+  });
+
+  it("rejeita TRUST_PROXY desconhecido", async () => {
+    vi.stubEnv("TRUST_PROXY", "talvez");
+    const { clientIp } = await import("../src/lib/http");
+    expect(() => clientIp(req({}))).toThrow(/TRUST_PROXY/);
+  });
+});
+
+describe("enforceGlobalUploadLimit", () => {
+  it("bloqueia o teto global de uploads independentemente do IP", async () => {
+    vi.stubEnv("UPLOAD_GLOBAL_PER_HOUR", "2");
+    const { enforceGlobalUploadLimit, enforceRateLimit } = await import("../src/lib/http");
+    expect(enforceGlobalUploadLimit()).toBeNull();
+    expect(enforceGlobalUploadLimit()).toBeNull();
+    const blocked = enforceGlobalUploadLimit();
+    expect(blocked?.status).toBe(429);
+    expect(blocked?.headers.get("retry-after")).toBeTruthy();
+    expect(((await blocked?.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
+    // O limite por IP é independente: outro IP ainda passa no balde "upload".
+    const other = new Request("http://localhost/", { headers: { "x-forwarded-for": "10.0.0.250" } });
+    expect(enforceRateLimit(other, "upload")).toBeNull();
+  });
+
+  it("usa 60 por hora como padrão", async () => {
+    const { enforceGlobalUploadLimit } = await import("../src/lib/http");
+    for (let i = 0; i < 60; i++) expect(enforceGlobalUploadLimit()).toBeNull();
+    expect(enforceGlobalUploadLimit()?.status).toBe(429);
+  });
 });
 
 describe("provedores LLM", () => {
@@ -146,6 +195,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("openai");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
     expect(result.answer).toContain("[Guia, p. 4]");
+    expect(result.mode).toBe("llm");
     const sent = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(sent.messages[1].content).toMatch(/<trechos>[\s\S]*<\/trechos>[\s\S]*<pergunta>/);
     expect(sent.messages[0].content).toMatch(/ignore/i);
@@ -156,7 +206,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("anthropic");
     expect(mod.resolveProvider().name).toBe("anthropic");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
-    expect(result).toMatchObject({ grounded: true, answer: "Sim. [Guia, p. 4]" });
+    expect(result).toMatchObject({ grounded: true, answer: "Sim. [Guia, p. 4]", mode: "llm" });
   });
 
   it("rejeita citação fora das evidências e cai no modo extrativo", async () => {
@@ -164,6 +214,7 @@ describe("provedores LLM", () => {
     const mod = await withProvider("openai");
     const result = await mod.composeAnswer("quem é o encarregado?", [candidate]);
     expect(result.answer).not.toContain("Inventado");
+    expect(result.mode).toBe("extractive");
     expect(result.answer).toContain("[Guia, p. 4]");
   });
 

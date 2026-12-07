@@ -15,9 +15,9 @@ export function internalError(error: unknown) {
   return apiError(500, "internal_error", "Erro interno. Tente novamente em instantes.");
 }
 
-const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read" | "upload", RateLimiter> };
+const globalForLimiter = globalThis as unknown as { __docragLimiters?: Record<"ask" | "read" | "upload" | "uploadGlobal", RateLimiter> };
 
-function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
+function limiter(kind: "ask" | "read" | "upload" | "uploadGlobal"): RateLimiter {
   if (!globalForLimiter.__docragLimiters) {
     const env = getEnv();
     const windowMs = env.RATE_LIMIT_WINDOW_SECONDS * 1000;
@@ -25,17 +25,26 @@ function limiter(kind: "ask" | "read" | "upload"): RateLimiter {
       ask: new RateLimiter(env.RATE_LIMIT_MAX, windowMs),
       read: new RateLimiter(env.RATE_LIMIT_MAX * 3, windowMs),
       upload: new RateLimiter(env.UPLOAD_RATE_LIMIT_MAX, 3_600_000),
+      uploadGlobal: new RateLimiter(env.UPLOAD_GLOBAL_PER_HOUR, 3_600_000),
     };
   }
   return globalForLimiter.__docragLimiters[kind];
 }
 
 export function clientIp(request: Request): string {
-  if (getEnv().TRUST_PROXY !== "true") return "shared";
+  const { TRUST_PROXY, TRUSTED_PROXY_HOPS } = getEnv();
+  if (TRUST_PROXY === "false") return "shared";
+  if (TRUST_PROXY === "vercel") {
+    // x-vercel-forwarded-for é definido pela própria Vercel (igual ao X-Forwarded-For dela, que não repassa IPs externos).
+    // Só vale quando o app roda atrás da Vercel; fora dela o cliente forja o cabeçalho. Em caso de lista, usa a última entrada.
+    const parts = (request.headers.get("x-vercel-forwarded-for") ?? "").split(",").map((p) => p.trim());
+    const ip = parts[parts.length - 1];
+    return ip && isIP(ip) ? ip : "shared";
+  }
   // X-Forwarded-For lido da direita: o cliente controla o início da lista, e só as últimas
   // TRUSTED_PROXY_HOPS entradas vêm de proxies seus. X-Real-IP não é usado (o cliente pode forjá-lo).
   const parts = (request.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
-  const ip = parts[parts.length - getEnv().TRUSTED_PROXY_HOPS];
+  const ip = parts[parts.length - TRUSTED_PROXY_HOPS];
   return ip && isIP(ip) ? ip : "shared";
 }
 
@@ -67,6 +76,18 @@ export function enforceRateLimit(request: Request, kind: "ask" | "read" | "uploa
   const result = limiter(kind).check(clientIp(request));
   if (result.allowed) return null;
   return apiError(429, "rate_limited", kind === "upload" ? "Limite de envios atingido. Tente novamente mais tarde." : "Muitas requisições. Aguarde um pouco.", {
+    "retry-after": String(result.retryAfterSeconds),
+  });
+}
+
+/**
+ * Teto global de uploads por janela, além do limite por IP. Chame depois das validações baratas
+ * (arquivo, cabeçalho %PDF) e antes do trabalho caro, para que requisições inválidas não gastem a cota.
+ */
+export function enforceGlobalUploadLimit() {
+  const result = limiter("uploadGlobal").check("global");
+  if (result.allowed) return null;
+  return apiError(429, "rate_limited", "Muitos envios no momento. Tente novamente mais tarde.", {
     "retry-after": String(result.retryAfterSeconds),
   });
 }

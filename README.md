@@ -37,6 +37,7 @@ curl -b cookies.txt -H "content-type: application/json"   -d '{"question":"Qual 
 | Texto extraído | até 1,5 milhão de caracteres |
 | Documentos por sessão | 3 |
 | Uploads por IP | 5 por hora (`UPLOAD_RATE_LIMIT_MAX`) |
+| Uploads no total | 60 por hora, somando todos os clientes (`UPLOAD_GLOBAL_PER_HOUR`) |
 | Validade | 24 h; vencidos somem das consultas e são removidos a cada upload ou por `npm run cleanup` |
 
 Só PDFs com texto selecionável funcionam: arquivos escaneados (só imagem) recebem 422. A ingestão é síncrona e o tempo vem quase todo dos embeddings, que usam a CPU: um PDF de 140 páginas (cerca de 560 trechos) levou de 10 a 16 s com a máquina livre, e de 1 a 2 min quando ela estava ocupada. A interface avisa "de 15 s a 2 min". O cookie `docrag_session` guarda um token aleatório de 32 bytes; o banco guarda só o sha256. Detalhes em [docs/api.md](docs/api.md).
@@ -110,4 +111,4 @@ Consulte o [contrato da API](docs/api.md).
 
 ## Limites de consulta
 
-Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada definir `X-Real-IP` ou `X-Forwarded-For` e o servidor de aplicação aceitar tráfego apenas desse proxy. `X-Real-IP` tem prioridade; sem ele, `X-Forwarded-For` é lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.
+Por padrão, cada processo usa um limite compartilhado para perguntas e outro para leitura. Com `TRUST_PROXY=false` (padrão), todos os clientes compartilham a mesma cota. Ative `TRUST_PROXY=true` apenas se o proxy de entrada sobrescrever `X-Forwarded-For` e o servidor de aplicação aceitar tráfego apenas desse proxy. O cabeçalho é lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado (o cliente pode forjá-lo). Na Vercel, use `TRUST_PROXY=vercel`: o IP vem de `x-vercel-forwarded-for`, cabeçalho definido pela própria plataforma (igual ao `X-Forwarded-For` dela) e validado como IP; só use esse valor quando o app realmente roda atrás da Vercel, pois em outro lugar o cabeçalho seria forjável. Em um deploy com várias instâncias, aplique também o limite na camada de entrada.

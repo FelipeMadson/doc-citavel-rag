@@ -4,7 +4,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 
 | Método e rota | Resposta de sucesso |
 | --- | --- |
-| `POST /api/ask` | `{ answer, citations, grounded }` |
+| `POST /api/ask` | `{ answer, citations, grounded, mode }` (`mode`: `"extractive"` ou `"llm"`) |
 | `POST /api/documents` | `201 { id, title, pageCount, chunkCount }` |
 | `GET /api/documents?collection=exemplos\|minha` | `{ documents: [{ id, title, sourceUrl, pageCount, chunkCount, expiresAt }] }` |
 | `DELETE /api/documents/{id}` | `204` sem corpo |
@@ -37,7 +37,7 @@ Todas as respostas são JSON. A numeração de páginas começa em 1 e segue a o
 | 415 | Não é multipart, ou o arquivo não começa com `%PDF-` |
 | 422 | PDF corrompido ou protegido por senha, mais de 150 páginas, sem texto extraível (escaneado), mais de 1,5 milhão de caracteres, leitura acima de 15 s ou mais de 2000 trechos (recusado antes de gerar embeddings) |
 | 403 | `Origin` ou `Sec-Fetch-Site` de outra origem (`forbidden`); chamadas sem esses cabeçalhos, como curl, passam |
-| 429 | Mais de 5 uploads por hora (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
+| 429 | Mais de 5 uploads por hora por IP ou mais de `UPLOAD_GLOBAL_PER_HOUR` (padrão 60) no total (`rate_limited`, com `Retry-After`) ou 3 documentos na sessão (`quota_exceeded`) |
 
 ## Expiração
 
@@ -53,7 +53,7 @@ Cada citação inclui `docId`, `docTitle`, `page`, `snippet` e `score`. O score 
 
 Nas citações por artigo (além de `artigo`, `label` e `path`), o campo opcional `destaque: { inicio, fim }` marca, em caracteres do próprio `snippet` (`fim` exclusivo, comprimento em unidades UTF-16 como `String.slice`), a oração que mais sustenta a resposta. A heurística é determinística: divide o `snippet` em orações (vírgula, ponto e vírgula, dois-pontos e ponto), conta os termos distintos da pergunta que aparecem como palavra inteira em cada uma e escolhe a maior contagem. O campo é omitido quando nenhum termo casa, quando há empate no topo, quando a oração é o trecho inteiro e nas citações por página. Não usa o cosseno, que é igual para todas as orações do mesmo trecho.
 
-Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei isso nos documentos","citations":[],"grounded":false}`.
+Quando falta evidência, o status é 200 e o corpo é `{"answer":"Não encontrei isso nos documentos","citations":[],"grounded":false,"mode":"extractive"}`.
 
 ## Ler um artigo
 
@@ -65,7 +65,7 @@ O corpo tem formato `{ error: { code, message } }`. A API retorna 400 para entra
 
 ## Proxy e IP do cliente
 
-Com `TRUST_PROXY=true`, o IP do limite vem de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado.
+Com `TRUST_PROXY=true`, o IP do limite vem de `X-Forwarded-For` lido da direita, pulando `TRUSTED_PROXY_HOPS` proxies confiáveis (padrão 1). O início da lista é controlado pelo cliente e nunca é usado, e `X-Real-IP` é ignorado. Com `TRUST_PROXY=vercel`, o IP vem de `x-vercel-forwarded-for`, definido pela própria Vercel (use só quando o app roda atrás dela).
 
 ## Quando a API recusa
 
